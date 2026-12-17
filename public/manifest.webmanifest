@@ -1,0 +1,18 @@
+{
+  "name": "PandaPay",
+  "short_name": "PandaPay",
+  "description": "Entradas, consumiciones y QR instantáneo para boliches.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B0A10",
+  "theme_color": "#0B0A10",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/brand/logo-app-icon.jpg",
+      "sizes": "1024x1024",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}
