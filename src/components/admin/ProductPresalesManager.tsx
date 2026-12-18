@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { formatDateTimeArs } from "@/lib/date/format";
 import {
   calculateDiscountedPriceCents,
   getRemainingPresaleUnits,
@@ -348,8 +349,8 @@ export function ProductPresalesManager({
                           •{" "}
                         </>
                       )}
-                      {new Date(pr.starts_at).toLocaleString("es-AR")} hasta{" "}
-                      {new Date(pr.ends_at).toLocaleString("es-AR")}
+                      {formatDateTimeArs(pr.starts_at)} hasta{" "}
+                      {formatDateTimeArs(pr.ends_at)}
                     </p>
                     <p className="font-mono text-[11px] text-zinc-300">
                       Vendidas: {pr.units_sold} • Reservadas: {pr.units_reserved}

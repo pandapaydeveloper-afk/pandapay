@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { formatDateArs, formatDateTimeArs } from "@/lib/date/format";
 import {
   buildVenueLedgerCsv,
   evaluateSla24hStatus,
@@ -245,11 +246,9 @@ export function VenueFinanceDashboard({
                     </span>
                   </div>
                   <p className="text-zinc-400">
-                    Transferido el{" "}
-                    {new Date(payout.transferredAt).toLocaleString("es-AR")} •
-                    Período{" "}
-                    {new Date(payout.coveredFrom).toLocaleDateString("es-AR")} –{" "}
-                    {new Date(payout.coveredTo).toLocaleDateString("es-AR")}
+                    Transferido el {formatDateTimeArs(payout.transferredAt)} •
+                    Período {formatDateArs(payout.coveredFrom)} –{" "}
+                    {formatDateArs(payout.coveredTo)}
                   </p>
                   {payout.notes && (
                     <p className="text-zinc-300">Nota: {payout.notes}</p>
@@ -351,7 +350,7 @@ export function VenueFinanceDashboard({
                   return (
                     <tr key={entry.id} className="text-zinc-200">
                       <td className="py-2.5 pr-3 whitespace-nowrap text-zinc-300">
-                        {new Date(entry.createdAt).toLocaleString("es-AR")}
+                        {formatDateTimeArs(entry.createdAt)}
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
                         {entry.paymentMode === "split"

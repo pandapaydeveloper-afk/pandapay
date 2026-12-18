@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { formatDateTimeArs } from "@/lib/date/format";
 
 export interface AuditLogItem {
   id: string;
@@ -87,7 +88,7 @@ export function AuditLogList({
                 </div>
                 <span className="text-zinc-400">
                   {log.actor_role} • {log.entity_type} •{" "}
-                  {new Date(log.created_at).toLocaleString("es-AR")}
+                  {formatDateTimeArs(log.created_at)}
                 </span>
               </div>
               {log.after_data && Object.keys(log.after_data).length > 0 && (

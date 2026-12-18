@@ -4,6 +4,7 @@ import type { WalletQrPassItem } from "@/app/api/client/my-qrs/route";
 import { PandaBartenderToken } from "@/components/brand/PandaBartenderToken";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { formatShortDateTimeArs, formatTimeArs } from "@/lib/date/format";
 
 export function QrAvailabilityBadge({ item }: { item: WalletQrPassItem }) {
   if (item.status === "preparing") {
@@ -39,7 +40,7 @@ export function QrAvailabilityBadge({ item }: { item: WalletQrPassItem }) {
     <StatusBadge
       label={
         isUsed && item.usedAt
-          ? `${item.passType === "ticket" ? "Utilizada" : "Entregado"} • ${new Date(item.usedAt).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })} hs`
+          ? `${item.passType === "ticket" ? "Utilizada" : "Entregado"} • ${formatTimeArs(item.usedAt)} hs`
           : item.status
       }
       tone="neutral"
@@ -186,13 +187,7 @@ export function QrPassDetailModal({
             </p>
             {item.unlocksAt && (
               <p className="font-mono text-sm font-extrabold text-[#FF8A3D]">
-                {new Date(item.unlocksAt).toLocaleString("es-AR", {
-                  day: "2-digit",
-                  month: "2-digit",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}{" "}
-                hs
+                {formatShortDateTimeArs(item.unlocksAt)} hs
               </p>
             )}
           </div>

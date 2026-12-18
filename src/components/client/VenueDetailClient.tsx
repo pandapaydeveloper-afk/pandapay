@@ -14,6 +14,7 @@ import {
 } from "@/components/client/VenueProfileBanner";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { formatTimeArs } from "@/lib/date/format";
 import { formatMoneyArsFromCents } from "@/modules/ticketing/recurrence";
 import { TIER_CATEGORY_LABELS } from "@/modules/ticketing/tier-capacity";
 import type { TicketTierCategory } from "@/types/domain";
@@ -333,15 +334,8 @@ export function VenueDetailClient({
                     <p className="text-xs text-zinc-300">
                       Fecha válida:{" "}
                       <strong className="text-white">{ev.event_date}</strong> •{" "}
-                      {new Date(ev.doors_open_at).toLocaleTimeString("es-AR", {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}{" "}
-                      a{" "}
-                      {new Date(ev.doors_close_at).toLocaleTimeString("es-AR", {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
+                      {formatTimeArs(ev.doors_open_at)} a{" "}
+                      {formatTimeArs(ev.doors_close_at)} hs
                     </p>
                   </div>
                 </div>
@@ -377,17 +371,9 @@ export function VenueDetailClient({
                             />
                           </div>
                           <p className="text-[11px] text-zinc-400">
-                            Ingreso:{" "}
-                            {new Date(tt.entry_valid_from).toLocaleTimeString(
-                              "es-AR",
-                              { hour: "2-digit", minute: "2-digit" },
-                            )}{" "}
-                            –{" "}
-                            {new Date(tt.entry_valid_until).toLocaleTimeString(
-                              "es-AR",
-                              { hour: "2-digit", minute: "2-digit" },
-                            )}{" "}
-                            • QR disponible 30 min antes
+                            Ingreso: {formatTimeArs(tt.entry_valid_from)} –{" "}
+                            {formatTimeArs(tt.entry_valid_until)} hs • QR
+                            disponible 30 min antes
                           </p>
                           {tt.activeBatch ? (
                             isSoldOut ? (

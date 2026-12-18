@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { formatDateTimeArs } from "@/lib/date/format";
 import {
   evaluateSla24hStatus,
   formatArsFromCents,
@@ -237,7 +238,7 @@ export function SuperadminSettlementsTray({
                       </p>
                       <p className="text-[11px] text-zinc-400">
                         {item.pendingCount} ventas desde{" "}
-                        {new Date(item.oldestPendingAt).toLocaleString("es-AR")}
+                        {formatDateTimeArs(item.oldestPendingAt)}
                       </p>
                     </div>
                   </div>
@@ -341,9 +342,7 @@ export function SuperadminSettlementsTray({
                   • Ref: <span className="font-mono">{p.transferReference}</span>
                 </div>
                 <div className="flex items-center gap-2 text-zinc-400">
-                  <span>
-                    {new Date(p.transferredAt).toLocaleString("es-AR")}
-                  </span>
+                  <span>{formatDateTimeArs(p.transferredAt)}</span>
                   {p.receiptUrl && (
                     <a
                       href={`/api/settlements/receipt?payoutId=${p.id}`}

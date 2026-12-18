@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { formatTimeArs } from "@/lib/date/format";
 import { getAvailablePresaleStock } from "@/modules/ticketing/contracts";
 import { formatMoneyArsFromCents } from "@/modules/ticketing/recurrence";
 import {
@@ -710,16 +711,8 @@ export function TicketingManager({
                       </span>
                     </div>
                     <span className="text-zinc-400">
-                      Ingreso:{" "}
-                      {new Date(tt.entry_valid_from).toLocaleTimeString("es-AR", {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}{" "}
-                      a{" "}
-                      {new Date(tt.entry_valid_until).toLocaleTimeString("es-AR", {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
+                      Ingreso: {formatTimeArs(tt.entry_valid_from)} a{" "}
+                      {formatTimeArs(tt.entry_valid_until)} hs
                     </span>
                   </div>
                   {tt.batches.map((b) => (
