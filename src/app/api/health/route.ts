@@ -5,8 +5,12 @@ export async function GET() {
   return NextResponse.json(
     {
       service: "pandapay",
-      stage: "etapa-1-foundations",
+      status: "ok",
       supabaseConfigured: hasSupabasePublicConfig(),
+      qrSigningConfigured: Boolean(process.env.QR_SIGNING_SECRET),
+      mercadoPagoConfigured: Boolean(process.env.MP_ACCESS_TOKEN),
+      webhookSecretConfigured: Boolean(process.env.MP_WEBHOOK_SECRET),
+      cronSecretConfigured: Boolean(process.env.CRON_SECRET),
       timestamp: new Date().toISOString(),
     },
     { status: 200 },

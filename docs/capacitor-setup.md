@@ -9,18 +9,15 @@ En lugar de exportar estáticamente las rutas SSR/API, la app nativa apunta al d
 - Service Worker (`/sw.js`) + `localStorage` para mostrar `/mis-qr` sin señal dentro del boliche.
 - Permisos nativos de cámara (`NSCameraUsageDescription` / `CAMERA`) para el escáner QR de `/staff/door` y `/staff/bar`.
 
-## 2. Pasos de inicialización (cuando se prepare el build móvil)
+## 2. Pasos de inicialización (ya preparado en el repositorio)
+
+El proyecto ya incluye `@capacitor/core`, `@capacitor/cli`, `@capacitor/android`, `capacitor-web/index.html` (`webDir: "capacitor-web"`) y el proyecto nativo inicial en `android/` con permisos de cámara y geolocalización.
+
+Cuando tengas tu dominio productivo en Vercel, configurá `server.url` apuntando a ese dominio (por ejemplo `https://app.paypanda.online`) en `capacitor.config.json` y sincronizá:
 
 ```bash
-npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/ios
-```
-
-Luego configurar `server.url` apuntando al dominio productivo (por ejemplo `https://app.paypanda.online`) en `capacitor.config.json` y sincronizar:
-
-```bash
-npx cap add android
-npx cap add ios
-npx cap sync
+npm run cap:sync
+npx cap add ios # en macOS para generar el proyecto Xcode
 ```
 
 ## 3. Deep Links y Mercado Pago

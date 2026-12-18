@@ -13,9 +13,14 @@
     "test:watch": "vitest",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "check:security": "vitest run tests/security",
-    "bootstrap:superadmin": "node scripts/bootstrap-superadmin.mjs"
+    "bootstrap:superadmin": "node scripts/bootstrap-superadmin.mjs",
+    "cap:sync": "npx cap sync android",
+    "cap:open:android": "npx cap open android"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/cli": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.49.4",
     "jsqr": "^1.4.0",

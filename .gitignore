@@ -35,3 +35,10 @@ Thumbs.db
 # Supabase local temp
 supabase/.temp/
 supabase/.branches/
+
+# Capacitor native build artifacts
+android/.gradle/
+android/app/build/
+android/build/
+android/.idea/
+ios/App/Pods/
