@@ -1,7 +1,18 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { SignOutButton } from "@/components/auth/SignOutButton";
 import { PandaLogo } from "@/components/brand/PandaLogo";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+
+const ADMIN_NAV = [
+  { href: "/admin", label: "Resumen" },
+  { href: "/admin/boliche", label: "Boliche" },
+  { href: "/admin/entradas", label: "Entradas" },
+  { href: "/admin/consumiciones", label: "Consumiciones" },
+  { href: "/admin/equipo", label: "Equipo" },
+  { href: "/admin/finanzas", label: "Finanzas" },
+  { href: "/admin/auditoria", label: "Auditoría" },
+];
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
@@ -16,7 +27,23 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             </p>
           </div>
         </Link>
-        <StatusBadge label="Dueño / Encargados • Etapa 1 Shell" tone="violet" />
+
+        <nav className="flex flex-wrap items-center gap-2">
+          {ADMIN_NAV.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="glass-pill rounded-xl px-3 py-1.5 text-xs font-semibold text-zinc-200 transition hover:bg-white/10"
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+
+        <div className="flex items-center gap-2">
+          <StatusBadge label="Dueño / Encargados" tone="violet" />
+          <SignOutButton redirectTo="/login" />
+        </div>
       </header>
       {children}
     </div>

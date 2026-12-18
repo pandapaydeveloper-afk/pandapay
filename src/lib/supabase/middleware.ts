@@ -3,9 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getPublicEnv, hasSupabasePublicConfig } from "@/lib/env";
 
 /**
- * Refresca la sesión de Supabase en cada request cuando el entorno ya está conectado.
- * En la Etapa 1 (estructura previa a auth completo), permite el renderizado de shells
- * manteniendo encabezados de seguridad y bloqueando acceso no autenticado futuro.
+ * Refresca la sesión de Supabase en cada request y aplica protección preliminar
+ * en rutas privadas (/admin, /superadmin, /staff/door, /staff/bar).
  */
 export async function updateSupabaseSession(request: NextRequest) {
   let response = NextResponse.next({
@@ -36,6 +35,25 @@ export async function updateSupabaseSession(request: NextRequest) {
     },
   });
 
-  await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const pathname = request.nextUrl.pathname;
+
+  if (!user) {
+    if (pathname.startsWith("/superadmin") && pathname !== "/superadmin/login") {
+      return NextResponse.redirect(new URL("/superadmin/login", request.url));
+    }
+    if (pathname.startsWith("/admin")) {
+      const loginUrl = new URL("/login", request.url);
+      loginUrl.searchParams.set("next", pathname);
+      return NextResponse.redirect(loginUrl);
+    }
+    if (pathname.startsWith("/staff") && pathname !== "/staff/login") {
+      return NextResponse.redirect(new URL("/staff/login", request.url));
+    }
+  }
+
   return response;
 }

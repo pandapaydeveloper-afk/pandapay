@@ -13,7 +13,15 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
             PandaPay
           </span>
         </Link>
-        <ConnectionBanner status="online" />
+        <div className="flex items-center gap-2">
+          <ConnectionBanner status="online" />
+          <Link
+            href="/login"
+            className="glass-pill rounded-xl px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/10"
+          >
+            Cuenta
+          </Link>
+        </div>
       </header>
 
       <div className="flex-1">{children}</div>

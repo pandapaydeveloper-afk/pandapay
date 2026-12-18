@@ -58,3 +58,69 @@ body {
     radial-gradient(circle at 50% 90%, rgba(168, 85, 247, 0.12), transparent 48%),
     var(--bg-primary);
 }
+
+/* Luces nocturnas fluidas en movimiento */
+@keyframes nightOrbFloatA {
+  0%,
+  100% {
+    transform: translate3d(-6%, -4%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(10%, 8%, 0) scale(1.14);
+  }
+}
+
+@keyframes nightOrbFloatB {
+  0%,
+  100% {
+    transform: translate3d(6%, 6%, 0) scale(1.06);
+  }
+  50% {
+    transform: translate3d(-10%, -8%, 0) scale(0.94);
+  }
+}
+
+@keyframes nightOrbFloatC {
+  0%,
+  100% {
+    transform: translate3d(0%, 4%, 0) scale(0.96);
+  }
+  50% {
+    transform: translate3d(-6%, -10%, 0) scale(1.12);
+  }
+}
+
+@keyframes tokenPulseWave {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.52);
+  }
+}
+
+.animate-night-orb-a {
+  animation: nightOrbFloatA 14s ease-in-out infinite;
+}
+
+.animate-night-orb-b {
+  animation: nightOrbFloatB 18s ease-in-out infinite;
+}
+
+.animate-night-orb-c {
+  animation: nightOrbFloatC 22s ease-in-out infinite;
+}
+
+.animate-token-pulse {
+  animation: tokenPulseWave 750ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-night-orb-a,
+  .animate-night-orb-b,
+  .animate-night-orb-c {
+    animation: none;
+  }
+}

@@ -1,51 +1,106 @@
-import { GlassCard } from "@/components/ui/GlassCard";
-import { StatusBadge } from "@/components/ui/StatusBadge";
+import { SignOutButton } from "@/components/auth/SignOutButton";
+import { MfaSetupCard } from "@/components/superadmin/MfaSetupCard";
+import {
+  SuperadminConsole,
+  type SuperadminAuditRow,
+  type SuperadminModeRequestRow,
+  type SuperadminVenueRow,
+} from "@/components/superadmin/SuperadminConsole";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { requireSuperadminActor } from "@/modules/auth/server";
+import type {
+  GlobalSettings,
+  Venue,
+  VenuePaymentModeRequest,
+  VenuePaymentSettings,
+} from "@/types/domain";
 
-const SUPERADMIN_MODULES = [
-  {
-    title: "Boliches y Códigos",
-    detail: "Alta, edición, logos, suspensión y código único venue_code.",
-  },
-  {
-    title: "Habilitación y Comisiones",
-    detail:
-      "Control exclusivo de Split Payments 1:N, Cobro Centralizado y % por boliche.",
-  },
-  {
-    title: "Aprobación de Modalidades",
-    detail:
-      "Bandeja para aprobar o rechazar solicitudes de cambio con registro en audit_logs.",
-  },
-  {
-    title: "Liquidaciones 24 h",
-    detail:
-      "Registro manual de transferencias, referencias y comprobantes en Cobro Centralizado.",
-  },
-];
+export default async function SuperadminPage() {
+  const actor = await requireSuperadminActor();
+  const admin = createSupabaseAdminClient();
 
-export default function SuperadminShellPage() {
+  const [
+    { data: venuesData },
+    { data: paymentSettingsData },
+    { data: membershipsData },
+    { data: modeRequestsData },
+    { data: globalSettingsData },
+    { data: auditData },
+  ] = await Promise.all([
+    admin.from("venues").select("*").order("created_at", { ascending: false }),
+    admin.from("venue_payment_settings").select("*"),
+    admin
+      .from("venue_memberships")
+      .select("venue_id, role, status, profiles(email)")
+      .eq("role", "owner")
+      .eq("status", "active"),
+    admin
+      .from("venue_payment_mode_requests")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(20),
+    admin.from("global_settings").select("*").eq("id", 1).single(),
+    admin
+      .from("audit_logs")
+      .select("id, venue_id, actor_role, action, entity_type, entity_id, created_at")
+      .order("created_at", { ascending: false })
+      .limit(25),
+  ]);
+
+  const venuesList = (venuesData ?? []) as Venue[];
+  const settingsByVenueId = new Map<string, VenuePaymentSettings>();
+  for (const ps of (paymentSettingsData ?? []) as VenuePaymentSettings[]) {
+    settingsByVenueId.set(ps.venue_id, ps);
+  }
+
+  const ownersByVenueId = new Map<string, string[]>();
+  for (const row of membershipsData ?? []) {
+    const vId = row.venue_id as string;
+    const profileObj = row.profiles as unknown as { email?: string | null } | null;
+    if (profileObj?.email) {
+      const list = ownersByVenueId.get(vId) ?? [];
+      list.push(profileObj.email);
+      ownersByVenueId.set(vId, list);
+    }
+  }
+
+  const venueRows: SuperadminVenueRow[] = venuesList.map((venue) => ({
+    venue,
+    paymentSettings: settingsByVenueId.get(venue.id) ?? null,
+    ownerEmails: ownersByVenueId.get(venue.id) ?? [],
+  }));
+
+  const venueMap = new Map(venuesList.map((v) => [v.id, v]));
+  const modeRequests: SuperadminModeRequestRow[] = (
+    (modeRequestsData ?? []) as VenuePaymentModeRequest[]
+  ).map((req) => ({
+    ...req,
+    venue_name: venueMap.get(req.venue_id)?.name ?? "Boliche",
+    venue_code: venueMap.get(req.venue_id)?.venue_code ?? "",
+  }));
+
   return (
     <div className="space-y-6">
-      <GlassCard accent="orange" className="space-y-2">
-        <StatusBadge label="Estructura Privada Lista" tone="orange" />
-        <h1 className="text-2xl font-bold text-white">
-          Consola Global de PandaPay
-        </h1>
-        <p className="text-sm text-zinc-300">
-          La autenticación con MFA obligatorio y las operaciones administrativas
-          se habilitarán en las etapas siguientes. La base de datos ya garantiza
-          un único Superadmin sin acceso desde registro público.
-        </p>
-      </GlassCard>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        {SUPERADMIN_MODULES.map((mod) => (
-          <GlassCard key={mod.title} className="space-y-1.5">
-            <h2 className="text-base font-bold text-white">{mod.title}</h2>
-            <p className="text-sm text-zinc-300">{mod.detail}</p>
-          </GlassCard>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-white">
+            Consola Global de PandaPay
+          </h1>
+          <p className="text-xs text-zinc-400">
+            Sesión privada: {actor.profile.email}
+          </p>
+        </div>
+        <SignOutButton redirectTo="/superadmin/login" />
       </div>
+
+      <MfaSetupCard />
+
+      <SuperadminConsole
+        venues={venueRows}
+        modeRequests={modeRequests}
+        globalSettings={globalSettingsData as GlobalSettings}
+        recentAudits={(auditData ?? []) as SuperadminAuditRow[]}
+      />
     </div>
   );
 }
