@@ -3,17 +3,27 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { AppleLogo, GoogleLogo } from "@/components/auth/OAuthLogos";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
+type AuthFlowMode = "login" | "signup";
 type AuthMethodTab = "email" | "phone";
-type EmailMode = "password" | "signup" | "magic";
+type LoginEmailVariant = "password" | "magic";
 
-export function ClientLoginForm({ nextPath }: { nextPath: string }) {
+export function ClientLoginForm({
+  nextPath,
+  initialMode = "login",
+}: {
+  nextPath: string;
+  initialMode?: AuthFlowMode;
+}) {
   const router = useRouter();
+  const [flowMode, setFlowMode] = useState<AuthFlowMode>(initialMode);
   const [tab, setTab] = useState<AuthMethodTab>("email");
-  const [emailMode, setEmailMode] = useState<EmailMode>("password");
+  const [loginVariant, setLoginVariant] =
+    useState<LoginEmailVariant>("password");
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -47,7 +57,9 @@ export function ClientLoginForm({ nextPath }: { nextPath: string }) {
       });
       if (error) setErrorMsg(error.message);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Error de autenticación.");
+      setErrorMsg(
+        err instanceof Error ? err.message : "Error de autenticación.",
+      );
     } finally {
       setLoading(false);
     }
@@ -63,21 +75,7 @@ export function ClientLoginForm({ nextPath }: { nextPath: string }) {
       const supabase = createSupabaseBrowserClient();
       const cleanEmail = email.trim().toLowerCase();
 
-      if (emailMode === "magic") {
-        const callbackUrl = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext())}`;
-        const { error } = await supabase.auth.signInWithOtp({
-          email: cleanEmail,
-          options: { emailRedirectTo: callbackUrl },
-        });
-        if (error) {
-          setErrorMsg(error.message);
-        } else {
-          setInfoMsg("Te enviamos un enlace mágico de acceso a tu correo.");
-        }
-        return;
-      }
-
-      if (emailMode === "signup") {
+      if (flowMode === "signup") {
         const callbackUrl = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext())}`;
         const { data, error } = await supabase.auth.signUp({
           email: cleanEmail,
@@ -95,7 +93,21 @@ export function ClientLoginForm({ nextPath }: { nextPath: string }) {
           router.push(safeNext());
           router.refresh();
         } else {
-          setInfoMsg("Cuenta creada. Revisá tu correo para confirmar el acceso.");
+          setInfoMsg("Usuario creado. Revisá tu correo para confirmar el acceso.");
+        }
+        return;
+      }
+
+      if (loginVariant === "magic") {
+        const callbackUrl = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext())}`;
+        const { error } = await supabase.auth.signInWithOtp({
+          email: cleanEmail,
+          options: { emailRedirectTo: callbackUrl },
+        });
+        if (error) {
+          setErrorMsg(error.message);
+        } else {
+          setInfoMsg("Te enviamos un enlace mágico de acceso a tu correo.");
         }
         return;
       }
@@ -112,7 +124,9 @@ export function ClientLoginForm({ nextPath }: { nextPath: string }) {
       router.push(safeNext());
       router.refresh();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Error al iniciar sesión.");
+      setErrorMsg(
+        err instanceof Error ? err.message : "Error al procesar el acceso.",
+      );
     } finally {
       setLoading(false);
     }
@@ -169,32 +183,76 @@ export function ClientLoginForm({ nextPath }: { nextPath: string }) {
   return (
     <div className="space-y-5">
       <GlassCard accent="violet" className="space-y-5">
+        {/* Separación clara entre Ya sos usuario y Crear usuario */}
+        <div className="grid grid-cols-2 gap-2 rounded-xl bg-black/40 p-1">
+          <button
+            type="button"
+            onClick={() => {
+              setFlowMode("signup");
+              setErrorMsg(null);
+              setInfoMsg(null);
+            }}
+            className={`cursor-pointer rounded-lg py-2 text-xs font-bold transition ${
+              flowMode === "signup"
+                ? "bg-gradient-to-r from-[#FF6B2B] to-[#7C3AED] text-white"
+                : "text-zinc-300 hover:text-white"
+            }`}
+          >
+            Crear usuario
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setFlowMode("login");
+              setErrorMsg(null);
+              setInfoMsg(null);
+            }}
+            className={`cursor-pointer rounded-lg py-2 text-xs font-bold transition ${
+              flowMode === "login"
+                ? "bg-gradient-to-r from-[#FF6B2B] to-[#7C3AED] text-white"
+                : "text-zinc-300 hover:text-white"
+            }`}
+          >
+            Ya sos usuario
+          </button>
+        </div>
+
         <div className="space-y-1.5">
-          <StatusBadge label="Acceso Clientes y Administradores" tone="violet" />
-          <h1 className="text-2xl font-bold text-white">Ingresá a PandaPay</h1>
+          <StatusBadge
+            label={flowMode === "signup" ? "Nuevo usuario" : "Iniciar sesión"}
+            tone={flowMode === "signup" ? "orange" : "violet"}
+          />
+          <h1 className="text-2xl font-bold text-white">
+            {flowMode === "signup"
+              ? "Creá tu cuenta en PandaPay"
+              : "Ingresá a PandaPay"}
+          </h1>
           <p className="text-xs text-zinc-300">
-            Elegí cómo acceder. El registro público crea únicamente cuentas de
-            cliente.
+            {flowMode === "signup"
+              ? "Registrate en segundos para descubrir boliches y comprar tus QR."
+              : "Accedé con tu cuenta para ver boliches cercanos y tus QR."}
           </p>
         </div>
 
-        {/* OAuth Google y Apple */}
+        {/* Botones OAuth con logos de Google y Apple */}
         <div className="grid grid-cols-2 gap-3">
           <button
             type="button"
             disabled={loading}
             onClick={() => handleOAuth("google")}
-            className="glass-pill cursor-pointer rounded-xl px-3.5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10 disabled:opacity-60"
+            className="glass-pill inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10 disabled:opacity-60"
           >
-            Continuar con Google
+            <GoogleLogo />
+            <span>Google</span>
           </button>
           <button
             type="button"
             disabled={loading}
             onClick={() => handleOAuth("apple")}
-            className="glass-pill cursor-pointer rounded-xl px-3.5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10 disabled:opacity-60"
+            className="glass-pill inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10 disabled:opacity-60"
           >
-            Continuar con Apple
+            <AppleLogo />
+            <span>Apple</span>
           </button>
         </div>
 
@@ -208,8 +266,8 @@ export function ClientLoginForm({ nextPath }: { nextPath: string }) {
             }}
             className={`cursor-pointer rounded-lg py-2 text-xs font-semibold transition ${
               tab === "email"
-                ? "bg-gradient-to-r from-[#FF6B2B] to-[#7C3AED] text-white"
-                : "text-zinc-300 hover:text-white"
+                ? "bg-white/15 text-white"
+                : "text-zinc-400 hover:text-white"
             }`}
           >
             Correo electrónico
@@ -222,8 +280,8 @@ export function ClientLoginForm({ nextPath }: { nextPath: string }) {
             }}
             className={`cursor-pointer rounded-lg py-2 text-xs font-semibold transition ${
               tab === "phone"
-                ? "bg-gradient-to-r from-[#FF6B2B] to-[#7C3AED] text-white"
-                : "text-zinc-300 hover:text-white"
+                ? "bg-white/15 text-white"
+                : "text-zinc-400 hover:text-white"
             }`}
           >
             Número de teléfono
@@ -232,30 +290,31 @@ export function ClientLoginForm({ nextPath }: { nextPath: string }) {
 
         {tab === "email" ? (
           <form onSubmit={handleEmailSubmit} className="space-y-3">
-            <div className="flex flex-wrap gap-2 text-xs">
-              {(
-                [
-                  ["password", "Con contraseña"],
-                  ["signup", "Crear cuenta"],
-                  ["magic", "Enlace mágico"],
-                ] as const
-              ).map(([mode, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setEmailMode(mode)}
-                  className={`cursor-pointer rounded-full border px-3 py-1 transition ${
-                    emailMode === mode
-                      ? "border-[#FF6B2B]/60 bg-[#FF6B2B]/20 text-[#FF8A3D]"
-                      : "border-white/10 text-zinc-400 hover:text-white"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            {flowMode === "login" && (
+              <div className="flex flex-wrap gap-2 text-xs">
+                {(
+                  [
+                    ["password", "Con contraseña"],
+                    ["magic", "Enlace mágico"],
+                  ] as const
+                ).map(([variant, label]) => (
+                  <button
+                    key={variant}
+                    type="button"
+                    onClick={() => setLoginVariant(variant)}
+                    className={`cursor-pointer rounded-full border px-3 py-1 transition ${
+                      loginVariant === variant
+                        ? "border-[#FF6B2B]/60 bg-[#FF6B2B]/20 text-[#FF8A3D]"
+                        : "border-white/10 text-zinc-400 hover:text-white"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
 
-            {emailMode === "signup" && (
+            {flowMode === "signup" && (
               <div className="space-y-1">
                 <label className="block text-xs font-medium text-zinc-300">
                   Nombre completo
@@ -285,7 +344,7 @@ export function ClientLoginForm({ nextPath }: { nextPath: string }) {
               />
             </div>
 
-            {emailMode !== "magic" && (
+            {(flowMode === "signup" || loginVariant !== "magic") && (
               <div className="space-y-1">
                 <label className="block text-xs font-medium text-zinc-300">
                   Contraseña
@@ -309,9 +368,9 @@ export function ClientLoginForm({ nextPath }: { nextPath: string }) {
             >
               {loading
                 ? "Procesando..."
-                : emailMode === "signup"
-                  ? "Registrarme como cliente"
-                  : emailMode === "magic"
+                : flowMode === "signup"
+                  ? "Crear usuario"
+                  : loginVariant === "magic"
                     ? "Enviar enlace al correo"
                     : "Iniciar sesión"}
             </button>

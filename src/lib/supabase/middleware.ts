@@ -45,7 +45,13 @@ export async function updateSupabaseSession(request: NextRequest) {
     if (pathname.startsWith("/superadmin") && pathname !== "/superadmin/login") {
       return NextResponse.redirect(new URL("/superadmin/login", request.url));
     }
-    if (pathname.startsWith("/admin")) {
+    if (
+      pathname.startsWith("/admin") ||
+      pathname.startsWith("/explorar") ||
+      pathname.startsWith("/boliche") ||
+      pathname.startsWith("/mis-qr") ||
+      pathname.startsWith("/checkout")
+    ) {
       const loginUrl = new URL("/login", request.url);
       loginUrl.searchParams.set("next", pathname);
       return NextResponse.redirect(loginUrl);

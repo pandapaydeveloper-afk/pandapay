@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 describe("Pantalla principal exclusiva para clientes", () => {
-  it("no expone enlaces ni accesos al panel admin o superadmin desde la portada", () => {
+  it("mantiene la landing limpia sin textos repetidos ni enlaces admin/explorar y con Google/Apple", () => {
     const homeSource = readFileSync(
       path.resolve(process.cwd(), "src/app/page.tsx"),
       "utf8",
@@ -11,20 +11,43 @@ describe("Pantalla principal exclusiva para clientes", () => {
 
     expect(homeSource).not.toContain("/admin");
     expect(homeSource).not.toContain("/superadmin");
-    expect(homeSource).toContain("/explorar");
-    expect(homeSource).toContain("/login");
-    expect(homeSource).toContain("/staff/login");
+    expect(homeSource).not.toContain("/explorar");
+    expect(homeSource).not.toContain("descubrir boliches");
+    expect(homeSource).not.toContain("boliches cerca");
+    expect(homeSource).toContain("/login?mode=signup");
+    expect(homeSource).toContain("/login?mode=login");
+    expect(homeSource).toContain("Crear usuario");
+    expect(homeSource).toContain("Ya sos usuario");
+    expect(homeSource).toContain("QuickOAuthButtons");
     expect(homeSource).toContain("InteractivePandaToken");
     expect(homeSource).toContain("DynamicNightBackdrop");
-    expect(homeSource).toContain("VenuePartnerModal");
+    expect(homeSource).toContain("StaffOrVenueModal");
   });
 
-  it("incluye la invitación comercial a contacto@paypanda.online en ¿Sos boliche?", () => {
+  it("unifica el acceso de staff (/staff/login) y boliches (contacto@paypanda.online) en ¿Sos staff o boliche?", () => {
     const modalSource = readFileSync(
-      path.resolve(process.cwd(), "src/components/client/VenuePartnerModal.tsx"),
+      path.resolve(process.cwd(), "src/components/client/StaffOrVenueModal.tsx"),
       "utf8",
     );
-    expect(modalSource).toContain("¿Sos boliche?");
+    expect(modalSource).toContain("¿Sos staff o boliche?");
+    expect(modalSource).toContain("/staff/login");
     expect(modalSource).toContain("contacto@paypanda.online");
+  });
+
+  it("muestra únicamente la frase en el dorso de la ficha sin repetir PandaPay atrás", () => {
+    const tokenSource = readFileSync(
+      path.resolve(process.cwd(), "src/components/brand/InteractivePandaToken.tsx"),
+      "utf8",
+    );
+    expect(tokenSource).toContain("Tu trago, tu entrada,");
+    expect(tokenSource).toContain("tu noche");
+    // El dorso no debe contener un bloque de texto "PandaPay" dentro de la cara trasera
+    const afterBackStart =
+      tokenSource.split('backfaceVisibility: "hidden"')[2] ?? "";
+    const backSection = afterBackStart.split("Debajo de la ficha")[0] ?? "";
+    expect(backSection).not.toContain("PandaPay");
+    expect(backSection).not.toContain(">Panda<");
+    expect(afterBackStart).toContain(">Panda<");
+    expect(afterBackStart).toContain("text-[#FF8A3D]");
   });
 });

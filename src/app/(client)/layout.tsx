@@ -16,6 +16,12 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
         <div className="flex items-center gap-2">
           <ConnectionBanner status="online" />
           <Link
+            href="/mis-qr"
+            className="glass-pill rounded-xl px-3 py-1.5 text-xs font-semibold text-[#FF8A3D] hover:bg-white/10"
+          >
+            Mis QR
+          </Link>
+          <Link
             href="/login"
             className="glass-pill rounded-xl px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/10"
           >

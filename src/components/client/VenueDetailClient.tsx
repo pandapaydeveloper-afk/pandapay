@@ -78,6 +78,65 @@ export function VenueDetailClient({
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>("all");
   const [cart, setCart] = useState<CartEntry[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [needsLogin, setNeedsLogin] = useState(false);
+
+  async function handleCheckout() {
+    if (cart.length === 0) return;
+    setCheckoutBusy(true);
+    setCheckoutError(null);
+    setNeedsLogin(false);
+
+    try {
+      const idempotencyKey =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? `ord-${crypto.randomUUID()}`
+          : `ord-${Date.now()}`;
+
+      const res = await fetch("/api/client/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          venueId: venue.id,
+          idempotencyKey,
+          items: cart.map((item) => ({
+            itemType: item.itemType,
+            itemRefId: item.refId,
+            quantity: item.quantity,
+          })),
+        }),
+      });
+
+      const data = (await res.json()) as {
+        initPoint?: string;
+        sandboxInitPoint?: string;
+        error?: string;
+      };
+
+      if (res.status === 401) {
+        setNeedsLogin(true);
+        setCheckoutError("Iniciá sesión para completar tu compra.");
+        return;
+      }
+
+      if (!res.ok) {
+        setCheckoutError(data.error ?? "No se pudo iniciar el pago.");
+        return;
+      }
+
+      const targetUrl = data.initPoint || data.sandboxInitPoint;
+      if (targetUrl) {
+        window.location.href = targetUrl;
+      } else {
+        setCheckoutError("Mercado Pago no devolvió URL de pago.");
+      }
+    } catch {
+      setCheckoutError("Error de conexión al iniciar el checkout.");
+    } finally {
+      setCheckoutBusy(false);
+    }
+  }
 
   const visibleProducts = useMemo(() => {
     if (selectedCategoryId === "all") return products;
@@ -494,12 +553,32 @@ export function VenueDetailClient({
               </span>
             </div>
 
+            {checkoutError && (
+              <div
+                role="alert"
+                className="space-y-2 rounded-xl border border-rose-400/40 bg-rose-500/15 px-3 py-2.5 text-xs text-rose-200"
+              >
+                <p>{checkoutError}</p>
+                {needsLogin && (
+                  <Link
+                    href="/login"
+                    className="inline-block font-bold text-[#FF8A3D] underline"
+                  >
+                    Ir a iniciar sesión →
+                  </Link>
+                )}
+              </div>
+            )}
+
             <button
               type="button"
-              disabled
-              className="btn-pandapay-primary w-full cursor-not-allowed rounded-xl px-4 py-3 text-sm font-bold text-white opacity-70"
+              disabled={checkoutBusy}
+              onClick={handleCheckout}
+              className="btn-pandapay-primary w-full cursor-pointer rounded-xl px-4 py-3 text-sm font-bold text-white transition hover:opacity-95 disabled:opacity-60"
             >
-              Pagar con Mercado Pago (disponible en Etapa 4)
+              {checkoutBusy
+                ? "Preparando pago en Mercado Pago..."
+                : "Pagar con Mercado Pago"}
             </button>
           </GlassCard>
         </div>

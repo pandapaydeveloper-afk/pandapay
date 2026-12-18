@@ -18,17 +18,32 @@ const BEAR_MASK_STYLE = {
   WebkitMaskPosition: "center",
 } as const;
 
+// 16 láminas sólidas paso 1 px para cuerpo macizo sin huecos al rotar 90°
+const EXTRUSION_SLICES = Array.from({ length: 16 }, (_, idx) => -idx);
+
 /**
- * Ficha central interactiva de PandaPay con la silueta exacta del oso con anteojos en relieve.
- * - Reacciona al giroscopio del teléfono (DeviceOrientationEvent) inclinando el relieve y moviendo el brillo.
- * - Permite girarla con el dedo (arrastre táctil) o toque, disparando una onda de luz naranja/violeta.
+ * Ficha central maciza de PandaPay con cuerpo 3D sólido, bordes definidos y efecto de vidrio denso.
+ * - Rotación continua leve en reposo para invitar intuitivamente a girarla.
+ * - Frente: diseño original en relieve del oso con anteojos.
+ * - Dorso: únicamente la frase "Tu trago, tu entrada, tu noche" sobre una silueta sutil de oso.
+ * - Debajo (por fuera): "PandaPay".
  */
 export function InteractivePandaToken() {
-  const [spinY, setSpinY] = useState(0);
-  const [tilt, setTilt] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [spinBurstKey, setSpinBurstKey] = useState(0);
   const [gyroAsked, setGyroAsked] = useState(false);
+
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const frontSheenRef = useRef<HTMLDivElement | null>(null);
+  const backSheenRef = useRef<HTMLDivElement | null>(null);
+
+  const spinYRef = useRef(0);
+  const targetSpinYRef = useRef<number | null>(null);
+  const isDraggingRef = useRef(false);
+  const targetTiltRef = useRef({ x: 0, y: 0 });
+  const currentTiltRef = useRef({ x: 0, y: 0 });
+  const idleResumeAtRef = useRef(0);
+  const reducedMotionRef = useRef(false);
 
   const dragStartRef = useRef<{ x: number; startSpin: number; moved: boolean }>({
     x: 0,
@@ -40,10 +55,84 @@ export function InteractivePandaToken() {
     if (event.gamma === null || event.beta === null) return;
     const gamma = Math.max(-35, Math.min(35, event.gamma));
     const beta = Math.max(-35, Math.min(35, event.beta - 35));
-    setTilt({
+    targetTiltRef.current = {
       x: -(beta / 35) * 14,
       y: (gamma / 35) * 16,
-    });
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    reducedMotionRef.current = motionQuery.matches;
+    const onMotionChange = (e: MediaQueryListEvent) => {
+      reducedMotionRef.current = e.matches;
+    };
+    motionQuery.addEventListener?.("change", onMotionChange);
+
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    const applyVisualTransform = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+      lastTime = now;
+
+      const tiltAlpha = 1 - Math.exp(-10 * dt);
+      currentTiltRef.current.x +=
+        (targetTiltRef.current.x - currentTiltRef.current.x) * tiltAlpha;
+      currentTiltRef.current.y +=
+        (targetTiltRef.current.y - currentTiltRef.current.y) * tiltAlpha;
+
+      if (!isDraggingRef.current) {
+        if (targetSpinYRef.current !== null) {
+          const diff = targetSpinYRef.current - spinYRef.current;
+          if (Math.abs(diff) < 0.25) {
+            spinYRef.current = targetSpinYRef.current;
+            targetSpinYRef.current = null;
+            idleResumeAtRef.current = now + 450;
+          } else {
+            spinYRef.current += diff * (1 - Math.exp(-7.5 * dt));
+          }
+        } else if (!reducedMotionRef.current && now >= idleResumeAtRef.current) {
+          // Giro continuo suave (~22°/s) para sugerir interacción 3D de forma intuitiva
+          spinYRef.current += 22 * dt;
+        }
+      }
+
+      const floatX =
+        isDraggingRef.current || reducedMotionRef.current
+          ? 0
+          : Math.sin(now * 0.0014) * 4.5;
+      const renderX = currentTiltRef.current.x + floatX;
+      const renderY = spinYRef.current + currentTiltRef.current.y;
+
+      if (bodyRef.current) {
+        bodyRef.current.style.transform = `rotateX(${renderX.toFixed(2)}deg) rotateY(${renderY.toFixed(2)}deg)`;
+      }
+
+      const sheenShiftX = 50 + currentTiltRef.current.y * 2.4;
+      const sheenShiftY = 24 - renderX * 2.2;
+      const glassSweepPos = ((renderY % 360) + 360) % 360;
+      const glassBandPercent = 18 + (glassSweepPos / 360) * 64;
+
+      if (frontSheenRef.current) {
+        frontSheenRef.current.style.background = `radial-gradient(circle at ${sheenShiftX.toFixed(1)}% ${sheenShiftY.toFixed(1)}%, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.10) 26%, transparent 56%), linear-gradient(118deg, transparent ${(glassBandPercent - 16).toFixed(1)}%, rgba(255,255,255,0.28) ${glassBandPercent.toFixed(1)}%, rgba(168,85,247,0.14) ${(glassBandPercent + 6).toFixed(1)}%, transparent ${(glassBandPercent + 18).toFixed(1)}%)`;
+      }
+
+      if (backSheenRef.current) {
+        backSheenRef.current.style.background = `radial-gradient(circle at ${(100 - sheenShiftX).toFixed(1)}% ${sheenShiftY.toFixed(1)}%, rgba(255,138,61,0.34) 0%, transparent 55%), linear-gradient(122deg, transparent ${(glassBandPercent - 14).toFixed(1)}%, rgba(255,255,255,0.22) ${glassBandPercent.toFixed(1)}%, transparent ${(glassBandPercent + 16).toFixed(1)}%)`;
+      }
+
+      rafId = window.requestAnimationFrame(applyVisualTransform);
+    };
+
+    rafId = window.requestAnimationFrame(applyVisualTransform);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      motionQuery.removeEventListener?.("change", onMotionChange);
+    };
   }, []);
 
   useEffect(() => {
@@ -77,7 +166,7 @@ export function InteractivePandaToken() {
           window.addEventListener("deviceorientation", handleOrientation, true);
         }
       } catch {
-        // Ignorar si el usuario o navegador deniega el permiso de sensores
+        // Silencioso si se deniega permiso de sensores
       }
     }
   }
@@ -89,10 +178,12 @@ export function InteractivePandaToken() {
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
     void maybeEnableIosGyro();
     e.currentTarget.setPointerCapture(e.pointerId);
+    isDraggingRef.current = true;
+    targetSpinYRef.current = null;
     setIsDragging(true);
     dragStartRef.current = {
       x: e.clientX,
-      startSpin: spinY,
+      startSpin: spinYRef.current,
       moved: false,
     };
   }
@@ -102,47 +193,52 @@ export function InteractivePandaToken() {
     const relX = (e.clientX - rect.left) / rect.width - 0.5;
     const relY = (e.clientY - rect.top) / rect.height - 0.5;
 
-    if (isDragging) {
+    if (isDraggingRef.current) {
       const dx = e.clientX - dragStartRef.current.x;
       if (Math.abs(dx) > 6) {
         dragStartRef.current.moved = true;
       }
-      setSpinY(dragStartRef.current.startSpin + dx * 1.4);
-      setTilt({ x: -relY * 15, y: relX * 15 });
+      spinYRef.current = dragStartRef.current.startSpin + dx * 1.4;
+      targetTiltRef.current = { x: -relY * 15, y: relX * 15 };
     } else {
-      setTilt({ x: -relY * 11, y: relX * 11 });
+      targetTiltRef.current = { x: -relY * 11, y: relX * 11 };
     }
   }
 
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
-    if (!isDragging) return;
+    if (!isDraggingRef.current) return;
+    isDraggingRef.current = false;
     setIsDragging(false);
 
     const dx = e.clientX - dragStartRef.current.x;
     if (!dragStartRef.current.moved) {
-      setSpinY((prev) => Math.round(prev / 360) * 360 + 360);
+      targetSpinYRef.current = Math.round(spinYRef.current / 360) * 360 + 360;
       triggerSpinBurst();
       return;
     }
 
     const direction = dx >= 0 ? 1 : -1;
     const extraSpins = Math.abs(dx) > 70 ? 360 * direction : 180 * direction;
-    const target = Math.round((spinY + extraSpins) / 180) * 180;
-    setSpinY(target);
+    targetSpinYRef.current =
+      Math.round((spinYRef.current + extraSpins) / 180) * 180;
     triggerSpinBurst();
   }
 
+  function onPointerCancel() {
+    if (!isDraggingRef.current) return;
+    isDraggingRef.current = false;
+    setIsDragging(false);
+    idleResumeAtRef.current = performance.now() + 300;
+  }
+
   function onPointerLeave() {
-    if (!isDragging) {
-      setTilt({ x: 0, y: 0 });
+    if (!isDraggingRef.current) {
+      targetTiltRef.current = { x: 0, y: 0 };
     }
   }
 
-  const sheenShiftX = 50 + tilt.y * 2.4;
-  const sheenShiftY = 24 - tilt.x * 2.4;
-
   return (
-    <div className="flex flex-col items-center gap-3 select-none">
+    <div className="flex flex-col items-center gap-3.5 select-none">
       <div
         role="button"
         tabIndex={0}
@@ -150,18 +246,22 @@ export function InteractivePandaToken() {
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
-            setSpinY((prev) => prev + 360);
+            targetSpinYRef.current =
+              (targetSpinYRef.current ?? spinYRef.current) + 360;
             triggerSpinBurst();
           }
         }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
         onPointerLeave={onPointerLeave}
-        className="relative flex h-52 w-52 cursor-grab touch-none items-center justify-center active:cursor-grabbing sm:h-60 sm:w-60"
-        style={{ perspective: "1100px" }}
+        className={`relative flex h-52 w-52 touch-none items-center justify-center sm:h-60 sm:w-60 ${
+          isDragging ? "cursor-grabbing" : "cursor-grab"
+        }`}
+        style={{ perspective: "1050px" }}
       >
-        {/* Onda de luz al girar con el dedo o tocar */}
+        {/* Onda de luz al girar */}
         {spinBurstKey > 0 && (
           <span
             key={spinBurstKey}
@@ -170,48 +270,48 @@ export function InteractivePandaToken() {
           />
         )}
 
-        {/* Aura nocturna naranja/violeta integrada con el fondo dinámico */}
+        {/* Sombra profunda de base + aura ambiental */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-3 rounded-full bg-gradient-to-tr from-[#FF6B2B]/45 via-[#A855F7]/35 to-[#F9D43A]/25 blur-2xl"
         />
 
-        {/* Cuerpo 3D troquelado con forma exacta del oso y grosor físico */}
+        {/* Cuerpo macizo 3D troquelado */}
         <div
-          className="relative h-full w-full"
+          ref={bodyRef}
+          className="relative h-full w-full will-change-transform"
           style={{
             transformStyle: "preserve-3d",
-            transform: `rotateX(${tilt.x}deg) rotateY(${spinY + tilt.y}deg)`,
-            transition: isDragging
-              ? "none"
-              : "transform 850ms cubic-bezier(0.22, 1, 0.36, 1)",
+            transform: "rotateX(0deg) rotateY(0deg)",
           }}
         >
-          {/* Capas intermedias de grosor/canto 3D siguiendo la silueta del oso */}
-          {[-2, -4, -6, -8].map((zOffset, idx) => (
+          {/* Extrusión sólida continua (16 láminas de 1 px sin huecos al rotar) */}
+          {EXTRUSION_SLICES.map((z, idx) => (
             <div
-              key={zOffset}
+              key={z}
               aria-hidden="true"
               className="pointer-events-none absolute inset-0"
               style={{
                 ...BEAR_MASK_STYLE,
-                transform: `translateZ(${zOffset}px)`,
+                transform: `translateZ(${z}px) scale(${1.012})`,
                 background:
-                  idx % 2 === 0
-                    ? "linear-gradient(155deg, #D95A1E 0%, #5B21B6 100%)"
-                    : "linear-gradient(155deg, #9A3412 0%, #3B0764 100%)",
+                  idx < 4
+                    ? "linear-gradient(155deg, #FF8A3D 0%, #B44B16 48%, #5B21B6 100%)"
+                    : idx < 11
+                      ? "linear-gradient(155deg, #9A3412 0%, #3B1868 55%, #1E1035 100%)"
+                      : "linear-gradient(155deg, #6D28D9 0%, #24143D 60%, #0F0B1A 100%)",
               }}
             />
           ))}
 
-          {/* Cara frontal en relieve del oso con anteojos */}
+          {/* Cara frontal maciza (mantiene el diseño original intacto + vidrio denso al rotar) */}
           <div
             className="absolute inset-0 flex items-center justify-center"
             style={{
               backfaceVisibility: "hidden",
-              transform: "translateZ(4px)",
+              transform: "translateZ(1px)",
               filter:
-                "drop-shadow(0 6px 10px rgba(0,0,0,0.65)) drop-shadow(0 20px 30px rgba(0,0,0,0.85)) drop-shadow(0 0 26px rgba(255,107,43,0.42)) drop-shadow(0 0 38px rgba(124,58,237,0.34))",
+                "drop-shadow(0 12px 18px rgba(0,0,0,0.75)) drop-shadow(0 24px 36px rgba(0,0,0,0.85)) drop-shadow(0 0 24px rgba(255,107,43,0.40))",
             }}
           >
             <div className="relative h-full w-full">
@@ -223,62 +323,81 @@ export function InteractivePandaToken() {
                 sizes="(max-width: 640px) 208px, 240px"
                 className="pointer-events-none object-contain contrast-[1.06] saturate-[1.05]"
               />
-              {/* Reflejo especular líquido recortado a la silueta exacta del oso */}
+              {/* Efecto de vidrio denso y refracción especular que barre al rotar */}
               <div
+                ref={frontSheenRef}
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0"
                 style={{
                   ...BEAR_MASK_STYLE,
-                  background: `radial-gradient(circle at ${sheenShiftX}% ${sheenShiftY}%, rgba(255,255,255,0.48) 0%, rgba(255,255,255,0.12) 26%, transparent 58%)`,
+                  background:
+                    "radial-gradient(circle at 50% 24%, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.10) 26%, transparent 56%), linear-gradient(118deg, transparent 2%, rgba(255,255,255,0.28) 18%, rgba(168,85,247,0.14) 24%, transparent 36%)",
                 }}
               />
             </div>
           </div>
 
-          {/* Cara trasera troquelada con la misma silueta del oso en Liquid Glass nocturno */}
+          {/* Dorso macizo en vidrio oscuro denso: únicamente frase + silueta sutil de oso (sin "PandaPay") */}
           <div
             className="absolute inset-0 flex items-center justify-center"
             style={{
               backfaceVisibility: "hidden",
-              transform: "translateZ(-9px) rotateY(180deg)",
+              transform: "translateZ(-16px) rotateY(180deg)",
               filter:
-                "drop-shadow(0 18px 28px rgba(0,0,0,0.85)) drop-shadow(0 0 28px rgba(168,85,247,0.45))",
+                "drop-shadow(0 16px 26px rgba(0,0,0,0.88)) drop-shadow(0 0 28px rgba(168,85,247,0.45))",
             }}
           >
             <div
-              className="relative flex h-full w-full flex-col items-center justify-center px-6 text-center"
+              className="relative flex h-full w-full items-center justify-center px-6 text-center"
               style={{
                 ...BEAR_MASK_STYLE,
                 background:
-                  "radial-gradient(circle at 35% 28%, #7C3AED 0%, #24143D 52%, #12101B 100%)",
+                  "radial-gradient(circle at 32% 24%, #4C1D95 0%, #1C1333 48%, #0B0A10 100%)",
                 boxShadow:
-                  "inset 0 4px 12px rgba(255,255,255,0.22), inset 0 -8px 18px rgba(0,0,0,0.8)",
+                  "inset 0 6px 14px rgba(255,255,255,0.28), inset 0 -10px 22px rgba(0,0,0,0.9)",
               }}
             >
+              {/* Silueta sutil de oso como marca de agua en el dorso */}
               <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-4 opacity-20 mix-blend-screen grayscale contrast-150"
+              >
+                <Image
+                  src="/brand/ficha-panda.png"
+                  alt=""
+                  fill
+                  sizes="192px"
+                  className="object-contain"
+                />
+              </div>
+
+              {/* Reflejo de vidrio denso en el dorso al rotar */}
+              <div
+                ref={backSheenRef}
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0"
                 style={{
-                  background: `radial-gradient(circle at ${100 - sheenShiftX}% ${sheenShiftY}%, rgba(255,138,61,0.36) 0%, transparent 55%)`,
+                  background:
+                    "radial-gradient(circle at 50% 24%, rgba(255,138,61,0.34) 0%, transparent 55%), linear-gradient(122deg, transparent 4%, rgba(255,255,255,0.22) 18%, transparent 34%)",
                 }}
               />
-              <span className="relative z-10 text-xs font-extrabold tracking-tight text-white sm:text-sm">
-                Panda<span className="text-[#FF8A3D]">Pay</span>
-              </span>
-              <span className="relative z-10 mt-1.5 text-[11px] leading-tight font-bold text-[#FF8A3D] sm:text-xs">
-                Olvidate de las colas
-              </span>
-              <span className="relative z-10 mt-1 text-[10px] font-medium text-zinc-200 sm:text-[11px]">
-                Entradas y barra QR
-              </span>
+
+              {/* Únicamente la frase solicitada */}
+              <p className="relative z-10 text-xs leading-snug font-extrabold tracking-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)] sm:text-sm">
+                Tu trago, tu entrada,{" "}
+                <span className="text-[#FF8A3D]">tu noche</span>
+              </p>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Palabra PandaPay en tamaño pequeño debajo de la ficha */}
-      <p className="text-xs font-bold tracking-[0.28em] text-white/85 uppercase">
-        PandaPay
+      {/* Debajo de la ficha (por fuera): únicamente PandaPay */}
+      <p className="text-2xl font-black tracking-[0.22em] uppercase drop-shadow-[0_4px_18px_rgba(168,85,247,0.35)] sm:text-[1.75rem]">
+        <span className="text-white">Panda</span>
+        <span className="text-[#FF8A3D] drop-shadow-[0_0_16px_rgba(255,107,43,0.55)]">
+          Pay
+        </span>
       </p>
     </div>
   );

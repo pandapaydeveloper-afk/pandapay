@@ -178,6 +178,27 @@ export function PaymentModePanel({
                   </dl>
                 </div>
 
+                {isOwner && mode === "split" && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-xs">
+                    <span className="text-zinc-300">
+                      Estado Split Consent:{" "}
+                      <strong className="text-white">
+                        {settings.mp_split_consent_status === "active"
+                          ? `Vinculado (${settings.mp_collector_id})`
+                          : settings.mp_split_consent_status}
+                      </strong>
+                    </span>
+                    <a
+                      href={`/api/admin/mercadopago/connect?venueId=${venueId}`}
+                      className="glass-pill rounded-lg px-3 py-1.5 font-semibold text-[#C4B5FD] hover:bg-white/10"
+                    >
+                      {settings.mp_split_consent_status === "active"
+                        ? "Re-vincular Mercado Pago"
+                        : "Vincular Mercado Pago (Split Consent)"}
+                    </a>
+                  </div>
+                )}
+
                 {isOwner && !isActive && (
                   <div className="space-y-2 border-t border-white/10 pt-3">
                     <input
