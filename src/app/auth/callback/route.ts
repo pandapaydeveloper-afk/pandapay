@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { isClientProfileComplete } from "@/modules/auth/contracts";
+import type { Profile } from "@/types/domain";
 
 function sanitizeNextPath(raw: string | null): string {
   if (!raw || !raw.startsWith("/") || raw.startsWith("//")) {
@@ -28,17 +30,17 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(`${origin}/login?error=auth_callback_failed`);
   }
 
-  // Resolver destino natural según rol si no pidió una ruta específica
-  if (nextPath !== "/explorar") {
-    return NextResponse.redirect(`${origin}${nextPath}`);
-  }
-
   const admin = createSupabaseAdminClient();
   const { data: profile } = await admin
     .from("profiles")
-    .select("global_role")
+    .select("global_role, full_name, age, dni, is_internal_staff")
     .eq("id", data.user.id)
-    .maybeSingle();
+    .maybeSingle<
+      Pick<
+        Profile,
+        "global_role" | "full_name" | "age" | "dni" | "is_internal_staff"
+      >
+    >();
 
   if (profile?.global_role === "superadmin") {
     return NextResponse.redirect(`${origin}/superadmin`);
@@ -59,6 +61,17 @@ export async function GET(request: NextRequest) {
   }
   if (roles.includes("bar_staff")) {
     return NextResponse.redirect(`${origin}/staff/bar`);
+  }
+
+  if (!profile || !isClientProfileComplete(profile)) {
+    return NextResponse.redirect(
+      `${origin}/completar-perfil?next=${encodeURIComponent(nextPath)}`,
+    );
+  }
+
+  // Resolver destino natural del cliente tras validar perfil completo
+  if (nextPath !== "/explorar") {
+    return NextResponse.redirect(`${origin}${nextPath}`);
   }
 
   return NextResponse.redirect(`${origin}/explorar`);

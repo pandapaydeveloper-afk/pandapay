@@ -2,6 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import {
+  AuditLogList,
+  type AuditLogItem,
+} from "@/components/shared/AuditLogList";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import type {
@@ -23,15 +27,7 @@ export interface SuperadminModeRequestRow extends VenuePaymentModeRequest {
   venue_code: string;
 }
 
-export interface SuperadminAuditRow {
-  id: string;
-  venue_id: string | null;
-  actor_role: string;
-  action: string;
-  entity_type: string;
-  entity_id: string;
-  created_at: string;
-}
+export type SuperadminAuditRow = AuditLogItem;
 
 interface Props {
   venues: SuperadminVenueRow[];
@@ -68,7 +64,7 @@ export function SuperadminConsole({
     String(globalSettings.default_split_commission_bps),
   );
 
-  // Estado editable por boliche para comisiones
+  // Estado editable por boliche para comisiones y edición rápida
   const [bpsByVenue, setBpsByVenue] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       venues.map((v) => [
@@ -77,10 +73,82 @@ export function SuperadminConsole({
       ]),
     ),
   );
+  const [editingVenueId, setEditingVenueId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<{
+    name: string;
+    city: string;
+    address: string;
+    description: string;
+  }>({ name: "", city: "", address: "", description: "" });
+
+  function startEditVenue(venue: Venue) {
+    clearAlerts();
+    if (editingVenueId === venue.id) {
+      setEditingVenueId(null);
+      return;
+    }
+    setEditingVenueId(venue.id);
+    setEditDraft({
+      name: venue.name,
+      city: venue.city ?? "",
+      address: venue.address ?? "",
+      description: venue.description ?? "",
+    });
+  }
+
+  async function saveVenueEdit(e: React.FormEvent, venueId: string) {
+    e.preventDefault();
+    clearAlerts();
+    setBusyId(`edit-${venueId}`);
+    try {
+      const res = await fetch(`/api/superadmin/venues/${venueId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(editDraft),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setErrorMsg(data.error ?? "No se pudo actualizar el boliche.");
+        return;
+      }
+      setFeedback("Datos del boliche actualizados.");
+      setEditingVenueId(null);
+      router.refresh();
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   function clearAlerts() {
     setFeedback(null);
     setErrorMsg(null);
+  }
+
+  async function enterVenueAdmin(
+    venueId: string,
+    nextPath: "/admin" | "/admin/finanzas",
+  ) {
+    clearAlerts();
+    setBusyId(`enter-${venueId}`);
+    try {
+      const res = await fetch("/api/superadmin/enter-venue", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ venueId }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setErrorMsg(
+          data.error ?? "No se pudo ingresar al panel del boliche.",
+        );
+        return;
+      }
+      window.location.assign(nextPath);
+    } catch {
+      setErrorMsg("Error de conexión al abrir el panel del boliche.");
+    } finally {
+      setBusyId(null);
+    }
   }
 
   async function handleCreateVenue(e: React.FormEvent) {
@@ -478,17 +546,106 @@ export function SuperadminConsole({
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={busyId === `status-${venue.id}`}
-                    onClick={() => toggleVenueStatus(venue)}
-                    className="glass-pill cursor-pointer rounded-xl px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-white/10"
-                  >
-                    {venue.status === "active"
-                      ? "Suspender boliche"
-                      : "Reactivar boliche"}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busyId === `enter-${venue.id}`}
+                      onClick={() => void enterVenueAdmin(venue.id, "/admin")}
+                      className="btn-pandapay-primary cursor-pointer rounded-xl px-3 py-1.5 text-xs font-bold text-white disabled:opacity-60"
+                    >
+                      {busyId === `enter-${venue.id}`
+                        ? "Entrando..."
+                        : "Entrar como Dueño"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === `enter-${venue.id}`}
+                      onClick={() =>
+                        void enterVenueAdmin(venue.id, "/admin/finanzas")
+                      }
+                      className="glass-pill cursor-pointer rounded-xl px-3 py-1.5 text-xs font-semibold text-[#C4B5FD] hover:bg-white/10 disabled:opacity-60"
+                    >
+                      Reportes
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startEditVenue(venue)}
+                      className="glass-pill cursor-pointer rounded-xl px-3 py-1.5 text-xs font-semibold text-[#FF8A3D] hover:bg-white/10"
+                    >
+                      {editingVenueId === venue.id ? "Cerrar edición" : "Editar"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === `status-${venue.id}`}
+                      onClick={() => toggleVenueStatus(venue)}
+                      className="glass-pill cursor-pointer rounded-xl px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-white/10"
+                    >
+                      {venue.status === "active"
+                        ? "Suspender boliche"
+                        : "Reactivar boliche"}
+                    </button>
+                  </div>
                 </div>
+
+                {editingVenueId === venue.id && (
+                  <form
+                    onSubmit={(e) => void saveVenueEdit(e, venue.id)}
+                    className="grid gap-2 rounded-xl border border-white/10 bg-black/35 p-3 sm:grid-cols-2"
+                  >
+                    <input
+                      type="text"
+                      required
+                      minLength={2}
+                      value={editDraft.name}
+                      onChange={(e) =>
+                        setEditDraft((d) => ({ ...d, name: e.target.value }))
+                      }
+                      placeholder="Nombre del boliche"
+                      className="rounded-lg border border-white/15 bg-black/40 px-3 py-1.5 text-xs text-white"
+                    />
+                    <input
+                      type="text"
+                      value={editDraft.city}
+                      onChange={(e) =>
+                        setEditDraft((d) => ({ ...d, city: e.target.value }))
+                      }
+                      placeholder="Ciudad"
+                      className="rounded-lg border border-white/15 bg-black/40 px-3 py-1.5 text-xs text-white"
+                    />
+                    <input
+                      type="text"
+                      value={editDraft.address}
+                      onChange={(e) =>
+                        setEditDraft((d) => ({ ...d, address: e.target.value }))
+                      }
+                      placeholder="Dirección"
+                      className="rounded-lg border border-white/15 bg-black/40 px-3 py-1.5 text-xs text-white sm:col-span-2"
+                    />
+                    <input
+                      type="text"
+                      value={editDraft.description}
+                      onChange={(e) =>
+                        setEditDraft((d) => ({
+                          ...d,
+                          description: e.target.value,
+                        }))
+                      }
+                      placeholder="Descripción"
+                      className="rounded-lg border border-white/15 bg-black/40 px-3 py-1.5 text-xs text-white sm:col-span-2"
+                    />
+                    <div className="flex justify-end sm:col-span-2">
+                      <button
+                        type="submit"
+                        disabled={busyId === `edit-${venue.id}`}
+                        className="btn-pandapay-primary cursor-pointer rounded-lg px-4 py-1.5 text-xs font-bold text-white"
+                      >
+                        {busyId === `edit-${venue.id}`
+                          ? "Guardando..."
+                          : "Guardar cambios"}
+                      </button>
+                    </div>
+                  </form>
+                )}
 
                 {paymentSettings && (
                   <div className="flex flex-wrap items-center gap-3 border-t border-white/10 pt-3 text-xs">
@@ -570,24 +727,10 @@ export function SuperadminConsole({
         <h2 className="text-base font-bold text-white">
           Auditoría Reciente (Inmutable)
         </h2>
-        <div className="space-y-1.5 text-xs">
-          {recentAudits.length === 0 ? (
-            <p className="text-zinc-400">Sin eventos registrados todavía.</p>
-          ) : (
-            recentAudits.map((log) => (
-              <div
-                key={log.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/5 px-3 py-2"
-              >
-                <span className="font-mono text-zinc-200">{log.action}</span>
-                <span className="text-zinc-400">
-                  {log.actor_role} • {log.entity_type} •{" "}
-                  {new Date(log.created_at).toLocaleString("es-AR")}
-                </span>
-              </div>
-            ))
-          )}
-        </div>
+        <AuditLogList
+          logs={recentAudits}
+          emptyLabel="Sin eventos registrados todavía."
+        />
       </GlassCard>
     </div>
   );

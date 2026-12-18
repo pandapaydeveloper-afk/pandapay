@@ -1,8 +1,6 @@
 # PandaPay
 
-Plataforma digital multi-boliche para el descubrimiento de establecimientos nocturnos por cercanía, compra de entradas y consumiciones, pagos mediante Mercado Pago (Split Payments 1:N y Cobro Centralizado) y emisión de códigos QR individuales de un solo uso.
-
-> **Estado actual:** **Etapa 1 (Fase 1 — Estructura, Base de Datos, Seguridad Multi-Tenant e Identidad Visual)**
+Plataforma digital multi-boliche para el descubrimiento de establecimientos nocturnos por cercanía, compra de entradas (General y VIP con cupo máximo) y consumiciones (con preventas promocionales y marca de agua automática), pagos mediante Mercado Pago (Split Payments 1:N y Cobro Centralizado) y emisión de códigos QR individuales de un solo uso.
 
 ---
 
@@ -11,43 +9,18 @@ Plataforma digital multi-boliche para el descubrimiento de establecimientos noct
 - **Framework:** Next.js (App Router) + TypeScript
 - **Estilos:** Tailwind CSS (sistema visual Liquid Glass nocturno)
 - **Base de Datos y Servicios:** Supabase (PostgreSQL + PostGIS + Auth + Storage)
-- **Pruebas:** Vitest
-- **CI/CD y Hosting:** GitHub Actions + Vercel
+- **Procesamiento de Imágenes:** `sharp` (marca de agua automática en esquina inferior derecha)
+- **Pruebas:** Vitest (unitarias, seguridad e integración contra Supabase)
+- **CI/CD, Hosting y Móvil:** GitHub Actions + Vercel (con Cron) + PWA / Capacitor
 
 ---
 
-## Estructura de Carpetas
+## Módulos y Rutas Principales
 
-```text
-├── .github/workflows/ci.yml        # Integración continua (typecheck, lint, test, build)
-├── docs/design-system.md           # Documentación del sistema visual Liquid Glass
-├── public/brand/                   # Variantes aprobadas del logo PandaPay
-├── public/manifest.webmanifest     # Configuración PWA inicial
-├── supabase/migrations/            # Migraciones SQL versionadas (0001..0006) + RLS
-├── src/
-│   ├── app/
-│   │   ├── (client)/               # App para clientes (estructura base)
-│   │   ├── (staff)/                # App operativa de puerta y barra (estructura base)
-│   │   ├── (admin)/                # Panel administrativo del boliche (dueño y encargados)
-│   │   ├── (superadmin)/           # Consola privada global del Superadministrador
-│   │   └── api/health/             # Healthcheck de disponibilidad
-│   ├── components/
-│   │   ├── brand/                  # PandaLogo (variantes aprobadas)
-│   │   ├── admin/                  # Componentes de administración (ej. WhatsApp comercial)
-│   │   └── ui/                     # GlassCard, StatusBadge y estados del sistema
-│   ├── lib/
-│   │   ├── env.ts                  # Validación segura de variables públicas vs. servidor
-│   │   ├── permissions/            # Catálogo de permisos y guards RBAC
-│   │   ├── security/               # Hashes SHA-256 para QR y rate limiting base
-│   │   └── supabase/               # Clientes browser, server, middleware y admin (server-only)
-│   ├── modules/                    # Contratos e invariantes por dominio (auth, venues, catalog, ticketing, orders, payments, settlements, qr, staff, audit)
-│   ├── types/domain.ts             # Tipos globales compartidos
-│   └── middleware.ts               # Refresco de sesión Supabase y protección estructural
-└── tests/
-    ├── security/                   # Verificación de no exposición de service_role y secretos
-    ├── unit/                       # Pruebas de aislamiento RBAC, QR individuales y finanzas
-    └── integration/                # Pruebas reales de RLS, PostGIS y unicidad contra Supabase (Fase 2)
-```
+- **App Cliente:** `/`, `/explorar` (lista + mapa interactivo), `/boliche/[slug]` (perfil completo, carrusel dinámico + lightbox, video, redes, horarios, entradas General/VIP, barra con preventas `% OFF`), `/mis-qr` (billetera agrupada con desbloqueo 30 min antes y estado *Preparando* con PIN), `/mis-compras` (historial de órdenes), `/checkout/resultado`
+- **App Staff Operativo:** `/staff/login`, `/staff/door`, `/staff/bar`
+- **Panel Admin (Dueño / Encargados):** `/admin`, `/admin/boliche`, `/admin/carrusel`, `/admin/horarios`, `/admin/entradas`, `/admin/consumiciones`, `/admin/consumiciones/preventa`, `/admin/equipo`, `/admin/finanzas`, `/admin/auditoria`
+- **Superadmin:** `/superadmin/login` (con soporte MFA TOTP), `/superadmin`
 
 ---
 
@@ -58,12 +31,15 @@ npm run dev              # Servidor de desarrollo local
 npm run typecheck        # Verificación estricta de TypeScript
 npm run lint             # Validación ESLint
 npm run test             # Pruebas unitarias y de seguridad locales (Vitest)
-npm run test:integration # Pruebas reales contra proyecto Supabase de desarrollo (Fase 2)
+npm run test:integration # Pruebas reales contra proyecto Supabase de desarrollo
 npm run build            # Compilación de producción Next.js
 ```
 
 ---
 
-## Variables de Entorno
+## Variables de Entorno y Despliegue
 
-Copiar `.env.example` a `.env.local` y completar únicamente con credenciales del entorno de desarrollo en la **Fase 2 de la Etapa 1**. Nunca subir `.env.local` ni claves reales a GitHub.
+1. Copiar `.env.example` a `.env.local` para desarrollo local. Nunca subir `.env.local` ni claves reales a GitHub.
+2. En **Supabase SQL Editor**, aplicar en orden las migraciones versionadas de `supabase/migrations/` (`0001` a `0016`).
+3. En **Vercel**, configurar las variables de entorno de producción (incluyendo `NEXT_PUBLIC_APP_URL`, `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `QR_SIGNING_SECRET`, `CRON_SECRET` y credenciales Supabase). El cron `/api/cron/release-expired` está configurado en `vercel.json`.
+4. **Capacitor (Android / iOS):** `capacitor.config.json` deja definida la identidad móvil (`online.paypanda.app`). Para empaquetar las apps nativas, apuntar el `server.url` de Capacitor a la URL HTTPS productiva de Vercel y ejecutar `npx cap add android` / `npx cap add ios` + `npx cap sync`.

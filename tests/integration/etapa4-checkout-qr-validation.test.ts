@@ -369,16 +369,36 @@ describe("Etapa 4 — Integración real Reserva Stock, Emisión QR Idempotente y
     });
     expect((doorOk as { approved: boolean }).approved).toBe(true);
 
-    // 4. Concurrencia simultánea: dos bartenders escanean el mismo trago #1 al mismo instante
-    const [scan1, scan2] = await Promise.all([
-      admin.rpc("validate_qr_pass_atomic", {
-        p_token_hash: hashOf(drinkToken1),
+    // 4. Barra escanea trago #1 -> pasa a "preparing" con PIN de 3 cifras (no consume aún)
+    const { data: barScan } = await admin.rpc("validate_qr_pass_atomic", {
+      p_token_hash: hashOf(drinkToken1),
+      p_staff_membership_id: barMembershipAId,
+      p_staff_venue_id: venueAId,
+      p_staff_role: "bar_staff",
+    });
+    const barScanData = barScan as {
+      approved: boolean;
+      result: string;
+      stage: string;
+      qr_pass_id: string;
+      pickup_pin: string;
+      customer_name: string;
+    };
+    expect(barScanData.approved).toBe(true);
+    expect(barScanData.result).toBe("preparing_started");
+    expect(barScanData.stage).toBe("preparing");
+    expect(barScanData.pickup_pin).toMatch(/^[0-9]{3}$/);
+
+    // 5. Liberación doble con concurrencia simultánea: solo 1 confirma entrega, el 2° se rechaza
+    const [confirm1, confirm2] = await Promise.all([
+      admin.rpc("confirm_bar_qr_delivery_atomic", {
+        p_qr_pass_id: barScanData.qr_pass_id,
         p_staff_membership_id: barMembershipAId,
         p_staff_venue_id: venueAId,
         p_staff_role: "bar_staff",
       }),
-      admin.rpc("validate_qr_pass_atomic", {
-        p_token_hash: hashOf(drinkToken1),
+      admin.rpc("confirm_bar_qr_delivery_atomic", {
+        p_qr_pass_id: barScanData.qr_pass_id,
         p_staff_membership_id: barMembershipAId,
         p_staff_venue_id: venueAId,
         p_staff_role: "bar_staff",
@@ -386,8 +406,8 @@ describe("Etapa 4 — Integración real Reserva Stock, Emisión QR Idempotente y
     ]);
 
     const results = [
-      scan1.data as { approved: boolean; result: string },
-      scan2.data as { approved: boolean; result: string },
+      confirm1.data as { approved: boolean; result: string },
+      confirm2.data as { approved: boolean; result: string },
     ];
     expect(results.filter((r) => r.approved)).toHaveLength(1);
     expect(

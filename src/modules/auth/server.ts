@@ -1,4 +1,5 @@
 import "server-only";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import {
   getActiveVenueMembership,
@@ -8,6 +9,7 @@ import {
 } from "@/lib/permissions/guards";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { isClientProfileComplete } from "@/modules/auth/contracts";
 import type {
   PermissionKey,
   Profile,
@@ -159,22 +161,93 @@ export async function requireStaffActor(expectedRole?: "door_staff" | "bar_staff
   return { actor, membership: staffMembership, venue };
 }
 
+export const SUPERADMIN_ADMIN_VENUE_COOKIE = "pandapay_superadmin_venue_id";
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const ALL_VENUE_PERMISSIONS: PermissionKey[] = [
+  "sales.view",
+  "prices.edit",
+  "products.manage",
+  "presales.manage",
+  "tickets.manage",
+  "staff.manage",
+  "reports.view",
+  "audits.view",
+];
+
 /**
- * Resuelve el contexto administrativo (Dueño o Encargado) para un boliche.
- * Si no se pasa venueId, selecciona el primer boliche donde sea owner o manager.
+ * Resuelve el contexto administrativo (Dueño, Encargado o Superadmin en modo dueño)
+ * para un boliche.
  */
 export async function requireVenueAdminContext(options?: {
   venueId?: string;
   requiredPermission?: PermissionKey;
+  requiredAnyPermission?: PermissionKey[];
   requireOwner?: boolean;
 }): Promise<{
   actor: AuthenticatedActor;
   membership: VenueMembership;
   venue: Venue;
   grantedPermissions: PermissionKey[];
+  isSuperadminOverride: boolean;
 }> {
   const actor = await getAuthenticatedActor();
   if (!actor) redirect("/login?next=/admin");
+
+  if (isSuperadminActor(actor.security)) {
+    const cookieStore = await cookies();
+    const requestedVenueId =
+      options?.venueId ??
+      cookieStore.get(SUPERADMIN_ADMIN_VENUE_COOKIE)?.value ??
+      "";
+    const admin = createSupabaseAdminClient();
+
+    let venue: Venue | null = null;
+    if (UUID_REGEX.test(requestedVenueId)) {
+      const { data } = await admin
+        .from("venues")
+        .select("*")
+        .eq("id", requestedVenueId)
+        .maybeSingle<Venue>();
+      venue = data ?? null;
+    }
+
+    if (!venue) {
+      const { data } = await admin
+        .from("venues")
+        .select("*")
+        .order("created_at", { ascending: true })
+        .limit(1)
+        .maybeSingle<Venue>();
+      venue = data ?? null;
+    }
+
+    if (!venue) {
+      redirect("/superadmin");
+    }
+
+    const virtualMembership: VenueMembership = {
+      id: `superadmin:${actor.profile.id}:${venue.id}`,
+      venue_id: venue.id,
+      profile_id: actor.profile.id,
+      role: "owner",
+      username: null,
+      status: "active",
+      created_by: null,
+      created_at: venue.created_at,
+      updated_at: venue.updated_at,
+    };
+
+    return {
+      actor,
+      membership: virtualMembership,
+      venue,
+      grantedPermissions: [...ALL_VENUE_PERMISSIONS],
+      isSuperadminOverride: true,
+    };
+  }
 
   const adminMemberships = actor.security.memberships.filter(
     (m) => m.role === "owner" || m.role === "manager",
@@ -203,26 +276,63 @@ export async function requireVenueAdminContext(options?: {
     redirect("/admin");
   }
 
+  if (
+    options?.requiredAnyPermission &&
+    options.requiredAnyPermission.length > 0 &&
+    !options.requiredAnyPermission.some((perm) =>
+      hasVenuePermission(actor.security, selected.venue_id, perm),
+    )
+  ) {
+    redirect("/admin");
+  }
+
   const venue = actor.venuesById[selected.venue_id];
   if (!venue) redirect("/");
 
   const grantedPermissions =
     selected.role === "owner"
-      ? ([
-          "sales.view",
-          "prices.edit",
-          "products.manage",
-          "presales.manage",
-          "tickets.manage",
-          "staff.manage",
-          "reports.view",
-          "audits.view",
-        ] as PermissionKey[])
+      ? ([...ALL_VENUE_PERMISSIONS] as PermissionKey[])
       : [...(actor.security.permissionsByMembershipId[selected.id] ?? [])];
 
-  return { actor, membership: selected, venue, grantedPermissions };
+  return {
+    actor,
+    membership: selected,
+    venue,
+    grantedPermissions,
+    isSuperadminOverride: false,
+  };
 }
 
 export function isAdminRole(role: VenueRole): boolean {
   return role === "owner" || role === "manager";
+}
+
+/**
+ * Si el usuario ya inició sesión, lo redirige directamente a su pantalla principal
+ * al abrir la aplicación en "/" sin obligarlo a tocar "Ya sos usuario".
+ */
+export async function redirectIfAuthenticatedFromLanding(): Promise<void> {
+  const actor = await getAuthenticatedActor();
+  if (!actor) return;
+
+  if (isSuperadminActor(actor.security)) {
+    redirect("/superadmin");
+  }
+
+  const staff = actor.security.memberships.find(
+    (m) => m.role === "door_staff" || m.role === "bar_staff",
+  );
+  if (staff?.role === "door_staff") redirect("/staff/door");
+  if (staff?.role === "bar_staff") redirect("/staff/bar");
+
+  const adminMembership = actor.security.memberships.find(
+    (m) => m.role === "owner" || m.role === "manager",
+  );
+  if (adminMembership) redirect("/admin");
+
+  if (!isClientProfileComplete(actor.profile)) {
+    redirect("/completar-perfil");
+  }
+
+  redirect("/explorar");
 }

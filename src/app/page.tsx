@@ -3,8 +3,13 @@ import { QuickOAuthButtons } from "@/components/auth/QuickOAuthButtons";
 import { InteractivePandaToken } from "@/components/brand/InteractivePandaToken";
 import { DynamicNightBackdrop } from "@/components/client/DynamicNightBackdrop";
 import { StaffOrVenueModal } from "@/components/client/StaffOrVenueModal";
+import { redirectIfAuthenticatedFromLanding } from "@/modules/auth/server";
 
-export default function HomePage() {
+export const dynamic = "force-dynamic";
+
+export default async function HomePage() {
+  await redirectIfAuthenticatedFromLanding();
+
   return (
     <main className="relative mx-auto flex min-h-screen w-full max-w-md flex-col justify-between px-5 py-8 sm:max-w-lg sm:px-6">
       <DynamicNightBackdrop />

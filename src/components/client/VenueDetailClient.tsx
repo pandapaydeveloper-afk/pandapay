@@ -1,10 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { WalletQrPassItem } from "@/app/api/client/my-qrs/route";
+import {
+  QrPassDetailModal,
+  QrPassItemList,
+} from "@/components/client/QrPassListAndModal";
+import {
+  VenueBrandChip,
+  VenueProfileBanner,
+  type PublicVenueProfile,
+} from "@/components/client/VenueProfileBanner";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatMoneyArsFromCents } from "@/modules/ticketing/recurrence";
+import { TIER_CATEGORY_LABELS } from "@/modules/ticketing/tier-capacity";
+import type { TicketTierCategory } from "@/types/domain";
 
 export interface ClientBatch {
   id: string;
@@ -16,6 +28,9 @@ export interface ClientBatch {
 export interface ClientTicketType {
   id: string;
   name: string;
+  tier_category: TicketTierCategory;
+  total_capacity: number;
+  tier_remaining_capacity: number;
   entry_valid_from: string;
   entry_valid_until: string;
   activeBatch: ClientBatch | null;
@@ -35,6 +50,15 @@ export interface ClientCategoryItem {
   name: string;
 }
 
+export interface ClientProductPresale {
+  id: string;
+  title: string | null;
+  discount_percent: number;
+  discounted_price_cents: number;
+  ends_at: string;
+  remaining_units: number | null;
+}
+
 export interface ClientProductItem {
   id: string;
   category_id: string | null;
@@ -42,6 +66,7 @@ export interface ClientProductItem {
   description: string | null;
   image_url: string | null;
   price_cents: number;
+  activePresale: ClientProductPresale | null;
 }
 
 interface CartEntry {
@@ -51,7 +76,9 @@ interface CartEntry {
   name: string;
   subtitle: string;
   unitPriceCents: number;
+  regularPriceCents?: number;
   quantity: number;
+  maxQuantity?: number;
 }
 
 export function VenueDetailClient({
@@ -59,18 +86,13 @@ export function VenueDetailClient({
   events,
   categories,
   products,
+  initialVenuePasses = [],
 }: {
-  venue: {
-    id: string;
-    name: string;
-    city: string | null;
-    address: string | null;
-    description: string | null;
-    cover_url: string | null;
-  };
+  venue: PublicVenueProfile;
   events: ClientEventItem[];
   categories: ClientCategoryItem[];
   products: ClientProductItem[];
+  initialVenuePasses?: WalletQrPassItem[];
 }) {
   const [activeTab, setActiveTab] = useState<"tickets" | "consumptions">(
     "tickets",
@@ -81,6 +103,55 @@ export function VenueDetailClient({
   const [checkoutBusy, setCheckoutBusy] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [needsLogin, setNeedsLogin] = useState(false);
+  const [venuePasses, setVenuePasses] = useState<WalletQrPassItem[]>(() =>
+    initialVenuePasses.filter((p) => p.venueId === venue.id),
+  );
+  const [selectedPassId, setSelectedPassId] = useState<string | null>(null);
+
+  const refreshVenuePasses = useCallback(async () => {
+    try {
+      const res = await fetch(
+        `/api/client/my-qrs?venueId=${encodeURIComponent(venue.id)}`,
+      );
+      if (res.ok) {
+        const data = (await res.json()) as { items?: WalletQrPassItem[] };
+        if (data.items) {
+          setVenuePasses(data.items.filter((p) => p.venueId === venue.id));
+        }
+      }
+    } catch {
+      // Silencioso en baja señal
+    }
+  }, [venue.id]);
+
+  const hasLiveVenueDrink = venuePasses.some(
+    (p) =>
+      p.passType === "consumption" &&
+      (p.status === "active" || p.status === "preparing"),
+  );
+
+  useEffect(() => {
+    if (!hasLiveVenueDrink) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible" && navigator.onLine) {
+        void refreshVenuePasses();
+      }
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [hasLiveVenueDrink, refreshVenuePasses]);
+
+  const venueTicketPasses = useMemo(
+    () => venuePasses.filter((p) => p.passType === "ticket"),
+    [venuePasses],
+  );
+  const venueConsumptionPasses = useMemo(
+    () => venuePasses.filter((p) => p.passType === "consumption"),
+    [venuePasses],
+  );
+  const selectedVenuePass = useMemo(
+    () => venuePasses.find((p) => p.id === selectedPassId) ?? null,
+    [venuePasses, selectedPassId],
+  );
 
   async function handleCheckout() {
     if (cart.length === 0) return;
@@ -155,6 +226,12 @@ export function VenueDetailClient({
     setCart((prev) => {
       const existing = prev.find((i) => i.key === entry.key);
       if (existing) {
+        if (
+          entry.maxQuantity !== undefined &&
+          existing.quantity >= entry.maxQuantity
+        ) {
+          return prev;
+        }
         return prev.map((i) =>
           i.key === entry.key ? { ...i, quantity: i.quantity + 1 } : i,
         );
@@ -166,7 +243,12 @@ export function VenueDetailClient({
   function updateQty(key: string, delta: number) {
     setCart((prev) =>
       prev
-        .map((i) => (i.key === key ? { ...i, quantity: i.quantity + delta } : i))
+        .map((i) => {
+          if (i.key !== key) return i;
+          const next = i.quantity + delta;
+          if (i.maxQuantity !== undefined && next > i.maxQuantity) return i;
+          return { ...i, quantity: next };
+        })
         .filter((i) => i.quantity > 0),
     );
   }
@@ -180,26 +262,8 @@ export function VenueDetailClient({
         ← Volver a explorar
       </Link>
 
-      {/* Hero del boliche */}
-      <GlassCard className="overflow-hidden p-0">
-        <div className="relative h-44 w-full bg-gradient-to-tr from-[#12101B] via-[#7C3AED]/30 to-[#FF6B2B]/30">
-          {venue.cover_url && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={venue.cover_url}
-              alt={venue.name}
-              className="h-full w-full object-cover opacity-85"
-            />
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0B0A10] via-[#0B0A10]/30 to-transparent" />
-          <div className="absolute right-4 bottom-4 left-4">
-            <h1 className="text-2xl font-extrabold text-white">{venue.name}</h1>
-            <p className="text-xs text-zinc-300">
-              {[venue.city, venue.address].filter(Boolean).join(" • ")}
-            </p>
-          </div>
-        </div>
-      </GlassCard>
+      {/* Perfil completo del boliche (portada, logo, descripción, redes, video y galería) */}
+      <VenueProfileBanner venue={venue} />
 
       {/* Dos secciones claramente separadas: Entradas y Consumiciones */}
       <div className="grid grid-cols-2 gap-2 rounded-2xl border border-white/10 bg-white/5 p-1.5">
@@ -229,6 +293,29 @@ export function VenueDetailClient({
 
       {activeTab === "tickets" ? (
         <div className="space-y-4">
+          <VenueBrandChip
+            logoUrl={venue.logo_url}
+            venueName={venue.name}
+            sectionLabel="Entradas y pases"
+          />
+          {venueTicketPasses.length > 0 && (
+            <GlassCard accent="violet" className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-extrabold text-white">
+                  Tus entradas en {venue.name}
+                </h2>
+                <StatusBadge
+                  label={`${venueTicketPasses.filter((p) => p.status === "active").length} disp.`}
+                  tone="violet"
+                />
+              </div>
+              <QrPassItemList
+                items={venueTicketPasses}
+                onSelect={(item) => setSelectedPassId(item.id)}
+              />
+            </GlassCard>
+          )}
+
           {events.length === 0 ? (
             <GlassCard>
               <p className="text-sm text-zinc-300">
@@ -265,15 +352,30 @@ export function VenueDetailClient({
                   </p>
                 ) : (
                   <div className="space-y-2.5">
-                    {ev.ticketTypes.map((tt) => (
+                    {ev.ticketTypes.map((tt) => {
+                      const available = tt.activeBatch
+                        ? Math.min(
+                            tt.activeBatch.available_stock,
+                            tt.tier_remaining_capacity,
+                          )
+                        : 0;
+                      const isSoldOut = Boolean(tt.activeBatch) && available <= 0;
+
+                      return (
                       <div
                         key={tt.id}
                         className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/30 p-3"
                       >
                         <div className="space-y-1">
-                          <p className="text-sm font-bold text-white">
-                            {tt.name}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm font-bold text-white">
+                              {tt.name}
+                            </p>
+                            <StatusBadge
+                              label={TIER_CATEGORY_LABELS[tt.tier_category]}
+                              tone={tt.tier_category === "vip" ? "violet" : "orange"}
+                            />
+                          </div>
                           <p className="text-[11px] text-zinc-400">
                             Ingreso:{" "}
                             {new Date(tt.entry_valid_from).toLocaleTimeString(
@@ -284,13 +386,21 @@ export function VenueDetailClient({
                             {new Date(tt.entry_valid_until).toLocaleTimeString(
                               "es-AR",
                               { hour: "2-digit", minute: "2-digit" },
-                            )}
+                            )}{" "}
+                            • QR disponible 30 min antes
                           </p>
                           {tt.activeBatch ? (
-                            <StatusBadge
-                              label={`${tt.activeBatch.name} • ${tt.activeBatch.available_stock} disp.`}
-                              tone="violet"
-                            />
+                            isSoldOut ? (
+                              <StatusBadge
+                                label="Cupo agotado"
+                                tone="danger"
+                              />
+                            ) : (
+                              <StatusBadge
+                                label={`${tt.activeBatch.name} • ${available} disp.`}
+                                tone="violet"
+                              />
+                            )
                           ) : (
                             <StatusBadge label="Sin tanda activa" tone="neutral" />
                           )}
@@ -305,24 +415,27 @@ export function VenueDetailClient({
                             </span>
                             <button
                               type="button"
+                              disabled={isSoldOut}
                               onClick={() =>
                                 addToCart({
                                   key: `ticket:${tt.activeBatch!.id}`,
                                   itemType: "ticket",
                                   refId: tt.activeBatch!.id,
                                   name: `${tt.name} (${ev.event_date})`,
-                                  subtitle: tt.activeBatch!.name,
+                                  subtitle: `${TIER_CATEGORY_LABELS[tt.tier_category]} • ${tt.activeBatch!.name}`,
                                   unitPriceCents: tt.activeBatch!.price_cents,
+                                  maxQuantity: available,
                                 })
                               }
-                              className="cursor-pointer rounded-xl bg-[#FF6B2B] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#FF8A3D]"
+                              className="cursor-pointer rounded-xl bg-[#FF6B2B] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#FF8A3D] disabled:cursor-not-allowed disabled:opacity-40"
                             >
-                              + Agregar
+                              {isSoldOut ? "Agotado" : "+ Agregar"}
                             </button>
                           </div>
                         )}
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </GlassCard>
@@ -331,6 +444,30 @@ export function VenueDetailClient({
         </div>
       ) : (
         <div className="space-y-4">
+          {venueConsumptionPasses.length > 0 && (
+            <GlassCard accent="orange" className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-extrabold text-white">
+                  Tus consumiciones en {venue.name}
+                </h2>
+                <StatusBadge
+                  label={`${venueConsumptionPasses.filter((p) => p.status === "active" || p.status === "preparing").length} disp.`}
+                  tone="orange"
+                />
+              </div>
+              <QrPassItemList
+                items={venueConsumptionPasses}
+                onSelect={(item) => setSelectedPassId(item.id)}
+              />
+            </GlassCard>
+          )}
+
+          <VenueBrandChip
+            logoUrl={venue.logo_url}
+            venueName={venue.name}
+            sectionLabel="Barra y consumiciones"
+          />
+
           {categories.length > 0 && (
             <div className="flex gap-2 overflow-x-auto pb-1">
               <button
@@ -361,6 +498,16 @@ export function VenueDetailClient({
             </div>
           )}
 
+          {venue.sync_sales_with_schedule && !venue.isOpenNow && (
+            <GlassCard className="border-amber-400/30 bg-amber-500/10 py-3">
+              <p className="text-xs text-amber-200">
+                El boliche está fuera de su horario fijo de barra. Podés comprar
+                consumiciones con <strong>Preventa anticipada (% OFF)</strong>;
+                la venta regular en barra se habilita al abrir el local.
+              </p>
+            </GlassCard>
+          )}
+
           {visibleProducts.length === 0 ? (
             <GlassCard>
               <p className="text-sm text-zinc-300">
@@ -369,7 +516,17 @@ export function VenueDetailClient({
             </GlassCard>
           ) : (
             <div className="space-y-3">
-              {visibleProducts.map((prod) => (
+              {visibleProducts.map((prod) => {
+                const presale = prod.activePresale;
+                const regularBlockedBySchedule =
+                  Boolean(venue.sync_sales_with_schedule) &&
+                  !venue.isOpenNow &&
+                  !presale;
+                const finalPriceCents = presale
+                  ? presale.discounted_price_cents
+                  : prod.price_cents;
+
+                return (
                 <GlassCard
                   key={prod.id}
                   className="flex items-center justify-between gap-3 p-3.5"
@@ -387,38 +544,74 @@ export function VenueDetailClient({
                         Trago
                       </div>
                     )}
-                    <div>
-                      <p className="text-sm font-bold text-white">{prod.name}</p>
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="text-sm font-bold text-white">{prod.name}</p>
+                        {presale && (
+                          <StatusBadge
+                            label={`Preventa ${presale.discount_percent}% OFF`}
+                            tone="orange"
+                          />
+                        )}
+                      </div>
                       {prod.description && (
                         <p className="text-xs text-zinc-400">
                           {prod.description}
                         </p>
                       )}
-                      <p className="font-mono text-sm font-semibold text-[#FF8A3D]">
-                        {formatMoneyArsFromCents(prod.price_cents)}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {presale && (
+                          <span className="font-mono text-xs text-zinc-400 line-through">
+                            {formatMoneyArsFromCents(prod.price_cents)}
+                          </span>
+                        )}
+                        <p className="font-mono text-sm font-semibold text-[#FF8A3D]">
+                          {formatMoneyArsFromCents(finalPriceCents)}
+                        </p>
+                        {presale?.remaining_units !== null &&
+                          presale?.remaining_units !== undefined && (
+                            <span className="text-[11px] text-violet-200">
+                              • Quedan {presale.remaining_units} en promo
+                            </span>
+                          )}
+                      </div>
                     </div>
                   </div>
 
                   <button
                     type="button"
+                    disabled={regularBlockedBySchedule}
                     onClick={() =>
                       addToCart({
                         key: `product:${prod.id}`,
                         itemType: "product",
                         refId: prod.id,
                         name: prod.name,
-                        subtitle: "Consumición en barra",
-                        unitPriceCents: prod.price_cents,
+                        subtitle: presale
+                          ? `Preventa ${presale.discount_percent}% OFF`
+                          : "Consumición en barra",
+                        unitPriceCents: finalPriceCents,
+                        regularPriceCents: presale ? prod.price_cents : undefined,
+                        maxQuantity: presale?.remaining_units ?? undefined,
                       })
                     }
-                    className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[#FF6B2B]/50 bg-[#FF6B2B]/20 text-lg font-bold text-[#FF8A3D] transition hover:bg-[#FF6B2B]/35"
-                    aria-label={`Agregar ${prod.name}`}
+                    className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[#FF6B2B]/50 bg-[#FF6B2B]/20 text-lg font-bold text-[#FF8A3D] transition hover:bg-[#FF6B2B]/35 disabled:cursor-not-allowed disabled:opacity-35"
+                    aria-label={
+                      regularBlockedBySchedule
+                        ? `${prod.name} disponible en horario de apertura`
+                        : `Agregar ${prod.name}`
+                    }
+                    title={
+                      regularBlockedBySchedule
+                        ? "Disponible en horario de apertura"
+                        : undefined
+                    }
                   >
                     +
                   </button>
                 </GlassCard>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -583,6 +776,10 @@ export function VenueDetailClient({
           </GlassCard>
         </div>
       )}
+      <QrPassDetailModal
+        item={selectedVenuePass}
+        onClose={() => setSelectedPassId(null)}
+      />
     </div>
   );
 }

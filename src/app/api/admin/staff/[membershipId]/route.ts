@@ -48,7 +48,12 @@ export async function PATCH(
     );
   }
 
-  if (!canAssignVenueRole(guard.membership.role, target.role as VenueRole)) {
+  if (
+    !canAssignVenueRole(
+      guard.isSuperadminOverride ? "superadmin" : guard.membership.role,
+      target.role as VenueRole,
+    )
+  ) {
     return NextResponse.json(
       { error: "No podés modificar a un miembro de igual o mayor jerarquía." },
       { status: 403 },

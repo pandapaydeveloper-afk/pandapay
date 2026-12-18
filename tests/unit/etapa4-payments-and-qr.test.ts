@@ -1,4 +1,6 @@
 import { createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -10,6 +12,7 @@ import {
   verifyQrTokenHash,
 } from "@/lib/security/qr-token";
 import {
+  createMercadoPagoPreference,
   decryptMpOAuthPayload,
   encryptMpOAuthPayload,
   reconcileMercadoPagoPayment,
@@ -117,5 +120,82 @@ describe("Etapa 4 — Tokens QR determinísticos, firma MP y conciliación dual"
       if (prevSecret === undefined) delete process.env.QR_SIGNING_SECRET;
       else process.env.QR_SIGNING_SECRET = prevSecret;
     }
+  });
+
+  it("separa backUrlsBaseUrl (sesión navegador) de notification_url y concilia al volver de Mercado Pago", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: "pref-123",
+            init_point: "https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=pref-123",
+            sandbox_init_point: "https://sandbox.mercadopago.com.ar/checkout/v1/redirect?pref_id=pref-123",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+
+    try {
+      await createMercadoPagoPreference({
+        accessToken: "TEST-TOKEN",
+        orderId: "ord-999",
+        venueName: "Club Demo",
+        items: [{ title: "Botella de agua", quantity: 2, unitPricePesos: 3000 }],
+        appUrl: "https://tunnel.ngrok-free.dev",
+        backUrlsBaseUrl: "http://localhost:3000",
+      });
+
+      const [, init] = fetchSpy.mock.calls[0]!;
+      const payload = JSON.parse(String(init?.body)) as {
+        notification_url: string;
+        back_urls: { success: string };
+        auto_return?: string;
+      };
+
+      expect(payload.notification_url).toBe(
+        "https://tunnel.ngrok-free.dev/api/webhooks/mercadopago",
+      );
+      expect(payload.back_urls.success).toBe(
+        "http://localhost:3000/checkout/resultado?status=success&orderId=ord-999",
+      );
+      expect(payload.auto_return).toBeUndefined();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+
+    const resultadoSource = readFileSync(
+      path.resolve(process.cwd(), "src/app/(client)/checkout/resultado/page.tsx"),
+      "utf8",
+    );
+    expect(resultadoSource).toContain("syncPendingOrderWithMercadoPago");
+    expect(resultadoSource).toContain("getBuyerQrWalletItems");
+
+    const misQrPage = readFileSync(
+      path.resolve(process.cwd(), "src/app/(client)/mis-qr/page.tsx"),
+      "utf8",
+    );
+    expect(misQrPage).toContain("syncRecentPendingBuyerOrders");
+
+    const walletSource = readFileSync(
+      path.resolve(process.cwd(), "src/components/client/MyQrWalletClient.tsx"),
+      "utf8",
+    );
+    expect(walletSource).toContain("groupedByVenue");
+    expect(walletSource).toContain("QrPassDetailModal");
+
+    const middlewareSource = readFileSync(
+      path.resolve(process.cwd(), "src/lib/supabase/middleware.ts"),
+      "utf8",
+    );
+    expect(middlewareSource).toContain("request.nextUrl.search");
+
+    // Evita regresiones PGRST200: qr_passes no tiene FK directa a venues(id)
+    const walletModule = readFileSync(
+      path.resolve(process.cwd(), "src/modules/qr/wallet.ts"),
+      "utf8",
+    );
+    expect(walletModule).not.toContain("venues(name)");
+    expect(walletModule).toContain('.from("venues")');
   });
 });

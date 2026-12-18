@@ -1,22 +1,71 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { PandaLogo } from "@/components/brand/PandaLogo";
+import {
+  SuperadminVenueSwitcher,
+  type SwitchableVenueItem,
+} from "@/components/superadmin/SuperadminVenueSwitcher";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { isSuperadminActor } from "@/lib/permissions/guards";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import {
+  getAuthenticatedActor,
+  SUPERADMIN_ADMIN_VENUE_COOKIE,
+} from "@/modules/auth/server";
 
 const ADMIN_NAV = [
   { href: "/admin", label: "Resumen" },
   { href: "/admin/boliche", label: "Boliche" },
+  { href: "/admin/carrusel", label: "Carrusel" },
+  { href: "/admin/horarios", label: "Horarios" },
   { href: "/admin/entradas", label: "Entradas" },
   { href: "/admin/consumiciones", label: "Consumiciones" },
+  { href: "/admin/consumiciones/preventa", label: "Preventa Barra" },
   { href: "/admin/equipo", label: "Equipo" },
   { href: "/admin/finanzas", label: "Finanzas" },
   { href: "/admin/auditoria", label: "Auditoría" },
 ];
 
-export default function AdminLayout({ children }: { children: ReactNode }) {
+export default async function AdminLayout({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  const actor = await getAuthenticatedActor();
+  const isSuperadmin = Boolean(actor && isSuperadminActor(actor.security));
+
+  let switchableVenues: SwitchableVenueItem[] = [];
+  let activeSuperadminVenueId = "";
+
+  if (isSuperadmin) {
+    const admin = createSupabaseAdminClient();
+    const [{ data: venues }, cookieStore] = await Promise.all([
+      admin
+        .from("venues")
+        .select("id, name, venue_code, status")
+        .order("created_at", { ascending: true }),
+      cookies(),
+    ]);
+
+    switchableVenues = (venues ?? []) as SwitchableVenueItem[];
+    const fromCookie = cookieStore.get(SUPERADMIN_ADMIN_VENUE_COOKIE)?.value;
+    activeSuperadminVenueId =
+      switchableVenues.find((v) => v.id === fromCookie)?.id ??
+      switchableVenues[0]?.id ??
+      "";
+  }
+
   return (
     <div className="mx-auto min-h-screen w-full max-w-6xl px-4 py-6 sm:px-6">
+      {isSuperadmin && switchableVenues.length > 0 && (
+        <SuperadminVenueSwitcher
+          venues={switchableVenues}
+          activeVenueId={activeSuperadminVenueId}
+        />
+      )}
+
       <header className="glass-card mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl px-5 py-3.5">
         <Link href="/" className="flex items-center gap-3">
           <PandaLogo variant="icon" />

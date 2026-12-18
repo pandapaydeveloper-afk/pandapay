@@ -1,22 +1,33 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { WalletQrPassItem } from "@/app/api/client/my-qrs/route";
+import {
+  QrPassDetailModal,
+  QrPassItemList,
+} from "@/components/client/QrPassListAndModal";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ConnectionBanner } from "@/components/ui/SystemStates";
-import type { WalletQrPassItem } from "@/app/api/client/my-qrs/route";
+
+type WalletFilter = "all" | "ticket" | "consumption";
 
 export function MyQrWalletClient({
   buyerId,
   initialItems,
+  initialTab,
 }: {
   buyerId: string;
   initialItems: WalletQrPassItem[];
+  initialTab?: "ticket" | "consumption";
 }) {
   const storageKey = `pandapay:wallet:${buyerId}`;
   const [items, setItems] = useState<WalletQrPassItem[]>(initialItems);
-  const [activeTab, setActiveTab] = useState<"ticket" | "consumption">("ticket");
+  const [activeFilter, setActiveFilter] = useState<WalletFilter>(
+    initialTab ?? "all",
+  );
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(true);
 
   useEffect(() => {
@@ -51,34 +62,114 @@ export function MyQrWalletClient({
     }
   }, [initialItems, storageKey]);
 
-  async function refreshFromServer() {
+  const refreshFromServer = useCallback(async () => {
     try {
       const res = await fetch("/api/client/my-qrs");
       if (res.ok) {
         const data = (await res.json()) as { items?: WalletQrPassItem[] };
         if (data.items) {
           setItems(data.items);
-          localStorage.setItem(storageKey, JSON.stringify(data.items));
+          try {
+            localStorage.setItem(storageKey, JSON.stringify(data.items));
+          } catch {
+            // Ignorar si almacenamiento local está lleno
+          }
         }
       }
     } catch {
       // Mantiene caché offline en caso de baja señal
     }
-  }
+  }, [storageKey]);
 
-  const tickets = items.filter((i) => i.passType === "ticket");
-  const consumptions = items.filter((i) => i.passType === "consumption");
-  const visible = activeTab === "ticket" ? tickets : consumptions;
+  const hasLiveConsumable = items.some(
+    (i) =>
+      i.passType === "consumption" &&
+      (i.status === "active" || i.status === "preparing"),
+  );
+
+  // Refresco automático en barra para reflejar "Preparando" y "Entregado" al instante
+  useEffect(() => {
+    if (!hasLiveConsumable || !isOnline) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void refreshFromServer();
+      }
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [hasLiveConsumable, isOnline, refreshFromServer]);
+
+  const ticketsCount = items.filter((i) => i.passType === "ticket").length;
+  const consumptionsCount = items.filter(
+    (i) => i.passType === "consumption",
+  ).length;
+  const availableCount = items.filter(
+    (i) => i.status === "active" || i.status === "preparing",
+  ).length;
+
+  const visibleItems = useMemo(() => {
+    if (activeFilter === "all") return items;
+    return items.filter((i) => i.passType === activeFilter);
+  }, [items, activeFilter]);
+
+  const groupedByVenue = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        venueId: string;
+        venueName: string;
+        venueSlug: string | null;
+        available: number;
+        items: WalletQrPassItem[];
+      }
+    >();
+
+    for (const item of visibleItems) {
+      let group = map.get(item.venueId);
+      if (!group) {
+        group = {
+          venueId: item.venueId,
+          venueName: item.venueName,
+          venueSlug: item.venueSlug,
+          available: 0,
+          items: [],
+        };
+        map.set(item.venueId, group);
+      }
+      if (item.status === "active" || item.status === "preparing") {
+        group.available += 1;
+      }
+      group.items.push(item);
+    }
+
+    return Array.from(map.values());
+  }, [visibleItems]);
+
+  const selectedItem = useMemo(
+    () => items.find((i) => i.id === selectedId) ?? null,
+    [items, selectedId],
+  );
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold text-white">Mis QR</h1>
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-2xl font-bold text-white">Mis QRs</h1>
+          <StatusBadge
+            label={`${availableCount} disponibles`}
+            tone={availableCount > 0 ? "orange" : "neutral"}
+          />
+        </div>
         <div className="flex items-center gap-2">
-          <ConnectionBanner status={isOnline ? "online" : "offline"} />
+          {!isOnline && <ConnectionBanner status="offline" />}
+          <Link
+            href="/mis-compras"
+            className="glass-pill rounded-full px-3 py-1 text-xs font-semibold text-zinc-200 hover:bg-white/10"
+          >
+            Historial
+          </Link>
           <button
             type="button"
-            onClick={refreshFromServer}
+            onClick={() => void refreshFromServer()}
             className="glass-pill cursor-pointer rounded-full px-3 py-1 text-xs font-semibold text-zinc-200 hover:bg-white/10"
           >
             Actualizar
@@ -86,38 +177,38 @@ export function MyQrWalletClient({
         </div>
       </div>
 
-      {/* Pestañas claramente separadas: Mis Entradas y Mis Consumiciones */}
-      <div className="grid grid-cols-2 gap-2 rounded-2xl border border-white/10 bg-white/5 p-1.5">
-        <button
-          type="button"
-          onClick={() => setActiveTab("ticket")}
-          className={`cursor-pointer rounded-xl py-2.5 text-sm font-bold transition ${
-            activeTab === "ticket"
-              ? "bg-gradient-to-r from-[#FF6B2B] to-[#7C3AED] text-white"
-              : "text-zinc-300"
-          }`}
-        >
-          Entradas ({tickets.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("consumption")}
-          className={`cursor-pointer rounded-xl py-2.5 text-sm font-bold transition ${
-            activeTab === "consumption"
-              ? "bg-gradient-to-r from-[#FF6B2B] to-[#7C3AED] text-white"
-              : "text-zinc-300"
-          }`}
-        >
-          Consumiciones ({consumptions.length})
-        </button>
+      {/* Filtros: Todos (agrupados por boliche), Entradas y Consumiciones */}
+      <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-white/10 bg-white/5 p-1.5">
+        {(
+          [
+            { id: "all", label: `Todos (${items.length})` },
+            { id: "ticket", label: `Entradas (${ticketsCount})` },
+            { id: "consumption", label: `Tragos (${consumptionsCount})` },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveFilter(tab.id)}
+            className={`cursor-pointer rounded-xl py-2 text-xs font-bold transition sm:text-sm ${
+              activeFilter === tab.id
+                ? "bg-gradient-to-r from-[#FF6B2B] to-[#7C3AED] text-white"
+                : "text-zinc-300"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
-      {visible.length === 0 ? (
+      {groupedByVenue.length === 0 ? (
         <GlassCard className="space-y-3 text-center">
           <p className="text-sm text-zinc-300">
-            {activeTab === "ticket"
+            {activeFilter === "ticket"
               ? "Todavía no tenés entradas compradas."
-              : "Todavía no tenés consumiciones compradas."}
+              : activeFilter === "consumption"
+                ? "Todavía no tenés consumiciones compradas."
+                : "Todavía no tenés QRs comprados."}
           </p>
           <Link
             href="/explorar"
@@ -127,72 +218,42 @@ export function MyQrWalletClient({
           </Link>
         </GlassCard>
       ) : (
-        <div className="space-y-4">
-          {visible.map((item) => {
-            const isUsed = item.status === "used";
-            const isInactive = item.status !== "active";
-
-            return (
-              <GlassCard
-                key={item.id}
-                accent={
-                  isInactive
-                    ? "none"
-                    : item.passType === "ticket"
-                      ? "violet"
-                      : "orange"
-                }
-                className={`flex items-center justify-between gap-4 p-4 ${
-                  isInactive ? "opacity-65" : ""
-                }`}
-              >
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <p className="text-sm font-bold text-white">{item.label}</p>
-                  <p className="text-xs font-medium text-zinc-300">
-                    {item.venueName}
-                  </p>
-                  {item.eventDate && (
-                    <p className="text-[11px] text-zinc-400">
-                      Fecha: {item.eventDate}
-                      {item.entryWindow ? ` • Ingreso ${item.entryWindow}` : ""}
-                    </p>
-                  )}
-
-                  {item.status === "active" ? (
-                    <StatusBadge
-                      label={
-                        item.passType === "ticket"
-                          ? "Disponible • 1 uso"
-                          : "Disponible • Retiro en barra"
-                      }
-                      tone={item.passType === "ticket" ? "success" : "orange"}
-                    />
-                  ) : (
-                    <StatusBadge
-                      label={
-                        isUsed && item.usedAt
-                          ? `${item.passType === "ticket" ? "Utilizada" : "Entregado"} • ${new Date(item.usedAt).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })} hs`
-                          : item.status
-                      }
-                      tone="neutral"
-                    />
-                  )}
-                </div>
-
-                {/* Tarjeta blanca de alto contraste protegiendo el QR individual */}
-                <div className="shrink-0 rounded-2xl bg-white p-2 shadow-lg">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={item.qrDataUrl}
-                    alt={`QR ${item.label}`}
-                    className={`h-28 w-28 ${isInactive ? "opacity-35 grayscale" : ""}`}
+        <div className="space-y-6">
+          {groupedByVenue.map((group) => (
+            <section key={group.venueId} className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base font-extrabold text-white">
+                    {group.venueName}
+                  </h2>
+                  <StatusBadge
+                    label={`${group.available} disp.`}
+                    tone={group.available > 0 ? "success" : "neutral"}
                   />
                 </div>
-              </GlassCard>
-            );
-          })}
+                {group.venueSlug && (
+                  <Link
+                    href={`/boliche/${group.venueSlug}`}
+                    className="text-xs font-semibold text-[#FF8A3D] hover:underline"
+                  >
+                    Ir al boliche →
+                  </Link>
+                )}
+              </div>
+
+              <QrPassItemList
+                items={group.items}
+                onSelect={(item) => setSelectedId(item.id)}
+              />
+            </section>
+          ))}
         </div>
       )}
+
+      <QrPassDetailModal
+        item={selectedItem}
+        onClose={() => setSelectedId(null)}
+      />
     </div>
   );
 }

@@ -2,11 +2,38 @@ import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { getPublicEnv } from "@/lib/env";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { isClientProfileComplete } from "@/modules/auth/contracts";
 import { getAuthenticatedActor } from "@/modules/auth/server";
 import {
   createMercadoPagoPreference,
   decryptMpOAuthPayload,
 } from "@/modules/payments/mercadopago";
+
+function resolveBrowserOrigin(
+  request: NextRequest,
+  fallbackUrl: string,
+): string {
+  const originHeader = request.headers.get("origin");
+  if (
+    originHeader &&
+    (originHeader.startsWith("https://") || originHeader.startsWith("http://"))
+  ) {
+    return originHeader.replace(/\/+$/, "");
+  }
+
+  const host =
+    request.headers.get("x-forwarded-host") || request.headers.get("host");
+  if (host) {
+    const proto =
+      request.headers.get("x-forwarded-proto") ||
+      (host.startsWith("localhost") || host.startsWith("127.0.0.1")
+        ? "http"
+        : "https");
+    return `${proto}://${host}`.replace(/\/+$/, "");
+  }
+
+  return fallbackUrl;
+}
 
 export async function POST(request: NextRequest) {
   const actor = await getAuthenticatedActor();
@@ -14,6 +41,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { error: "Iniciá sesión para continuar con la compra." },
       { status: 401 },
+    );
+  }
+
+  if (!isClientProfileComplete(actor.profile)) {
+    return NextResponse.json(
+      {
+        error:
+          "Completá tu nombre completo, edad y DNI en tu perfil antes de realizar una compra.",
+      },
+      { status: 403 },
     );
   }
 
@@ -129,6 +166,7 @@ export async function POST(request: NextRequest) {
   }
 
   const { appUrl } = getPublicEnv();
+  const browserOrigin = resolveBrowserOrigin(request, appUrl);
   try {
     const preference = await createMercadoPagoPreference({
       accessToken: mpAccessToken,
@@ -141,6 +179,7 @@ export async function POST(request: NextRequest) {
       })),
       marketplaceFeePesos,
       appUrl,
+      backUrlsBaseUrl: browserOrigin,
     });
 
     await admin

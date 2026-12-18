@@ -50,10 +50,11 @@ export async function updateSupabaseSession(request: NextRequest) {
       pathname.startsWith("/explorar") ||
       pathname.startsWith("/boliche") ||
       pathname.startsWith("/mis-qr") ||
+      pathname.startsWith("/mis-compras") ||
       pathname.startsWith("/checkout")
     ) {
       const loginUrl = new URL("/login", request.url);
-      loginUrl.searchParams.set("next", pathname);
+      loginUrl.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
       return NextResponse.redirect(loginUrl);
     }
     if (pathname.startsWith("/staff") && pathname !== "/staff/login") {

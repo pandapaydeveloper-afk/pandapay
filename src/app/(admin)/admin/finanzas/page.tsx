@@ -1,8 +1,16 @@
 import { PaymentModePanel } from "@/components/admin/PaymentModePanel";
+import { VenueFinanceDashboard } from "@/components/admin/VenueFinanceDashboard";
 import { WhatsAppSupportButton } from "@/components/admin/WhatsAppSupportButton";
 import { getPublicEnv } from "@/lib/env";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireVenueAdminContext } from "@/modules/auth/server";
+import {
+  mapLedgerRowToDto,
+  mapPayoutRowToDto,
+  summarizeVenueFinance,
+  type DbVenueLedgerEntryRow,
+  type DbVenuePayoutRow,
+} from "@/modules/settlements/contracts";
 import type {
   VenuePaymentModeRequest,
   VenuePaymentSettings,
@@ -10,14 +18,17 @@ import type {
 
 export default async function AdminFinanzasPage() {
   const { membership, venue } = await requireVenueAdminContext({
-    requireOwner: true,
+    requiredAnyPermission: ["sales.view", "reports.view"],
   });
 
+  const isOwner = membership.role === "owner";
   const admin = createSupabaseAdminClient();
   const [
     { data: settings },
     { data: requestsData },
     { data: globalSettings },
+    { data: ledgerData },
+    { data: payoutsData },
   ] = await Promise.all([
     admin
       .from("venue_payment_settings")
@@ -35,7 +46,27 @@ export default async function AdminFinanzasPage() {
       .select("commercial_whatsapp_number")
       .eq("id", 1)
       .maybeSingle(),
+    admin
+      .from("venue_ledger_entries")
+      .select("*")
+      .eq("venue_id", venue.id)
+      .order("created_at", { ascending: false })
+      .limit(2000),
+    admin
+      .from("venue_payouts")
+      .select("*")
+      .eq("venue_id", venue.id)
+      .order("transferred_at", { ascending: false })
+      .limit(50),
   ]);
+
+  const ledgerEntries = ((ledgerData ?? []) as DbVenueLedgerEntryRow[]).map(
+    mapLedgerRowToDto,
+  );
+  const payouts = ((payoutsData ?? []) as DbVenuePayoutRow[]).map(
+    mapPayoutRowToDto,
+  );
+  const summary = summarizeVenueFinance(ledgerEntries, payouts);
 
   const { whatsappCommercialNumber } = getPublicEnv();
   const configuredWhatsapp =
@@ -43,32 +74,45 @@ export default async function AdminFinanzasPage() {
     whatsappCommercialNumber;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-2xl font-bold text-white">
-            Modalidades de Cobro — {venue.name}
+            Finanzas y Liquidaciones — {venue.name}
           </h1>
           <p className="text-sm text-zinc-300">
-            Consultá las modalidades habilitadas para tu boliche. Todo cambio
-            solicitado queda pendiente de aprobación del Superadministrador y
-            registrado en auditoría.
+            Ventas brutas, aranceles y cargos reales de Mercado Pago, neto del
+            boliche, liquidaciones y configuración de modalidad.
           </p>
         </div>
-        <WhatsAppSupportButton
-          configuredNumber={configuredWhatsapp}
-          venueName={venue.name}
-          venueCode={venue.venue_code}
-        />
+        {isOwner && (
+          <WhatsAppSupportButton
+            configuredNumber={configuredWhatsapp}
+            venueName={venue.name}
+            venueCode={venue.venue_code}
+          />
+        )}
       </div>
 
+      <VenueFinanceDashboard
+        venueName={venue.name}
+        summary={summary}
+        entries={ledgerEntries.slice(0, 200)}
+        payouts={payouts}
+      />
+
       {settings && (
-        <PaymentModePanel
-          venueId={venue.id}
-          isOwner={membership.role === "owner"}
-          settings={settings}
-          recentRequests={(requestsData ?? []) as VenuePaymentModeRequest[]}
-        />
+        <div className="space-y-3 border-t border-white/10 pt-6">
+          <h2 className="text-lg font-bold text-white">
+            Modalidades de Cobro Habilitadas
+          </h2>
+          <PaymentModePanel
+            venueId={venue.id}
+            isOwner={isOwner}
+            settings={settings}
+            recentRequests={(requestsData ?? []) as VenuePaymentModeRequest[]}
+          />
+        </div>
       )}
     </div>
   );

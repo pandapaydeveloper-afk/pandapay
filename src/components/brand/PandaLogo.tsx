@@ -38,19 +38,19 @@ export function PandaLogo({
         width={96}
         height={96}
         priority={priority}
-        className={`rounded-2xl object-cover ${className}`}
+        className={`rounded-2xl object-contain ${className}`}
       />
     );
   }
 
   return (
     <Image
-      src="/brand/logo-app-icon.jpg"
+      src="/brand/logo-app-icon.png"
       alt="Ícono PandaPay"
       width={44}
       height={44}
       priority={priority}
-      className={`rounded-xl object-cover ring-1 ring-white/15 ${className}`}
+      className={`rounded-xl object-contain ${className}`}
     />
   );
 }

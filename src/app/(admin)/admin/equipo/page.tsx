@@ -12,7 +12,7 @@ export default async function AdminTeamPage() {
   const [{ data: membersData }, { data: permsData }] = await Promise.all([
     admin
       .from("venue_memberships")
-      .select("id, role, status, username, created_at, profiles(full_name, email)")
+      .select("id, profile_id, role, status, username, created_at")
       .eq("venue_id", venue.id)
       .order("created_at", { ascending: true }),
     admin
@@ -20,6 +20,26 @@ export default async function AdminTeamPage() {
       .select("membership_id, permission_key")
       .eq("venue_id", venue.id),
   ]);
+
+  const profileIds = Array.from(
+    new Set((membersData ?? []).map((m) => m.profile_id as string)),
+  );
+  const { data: profilesData } = profileIds.length
+    ? await admin
+        .from("profiles")
+        .select("id, full_name, email")
+        .in("id", profileIds)
+    : { data: [] };
+
+  const profileById = new Map(
+    (profilesData ?? []).map((p) => [
+      p.id as string,
+      {
+        full_name: (p.full_name as string | null) ?? null,
+        email: (p.email as string | null) ?? null,
+      },
+    ]),
+  );
 
   const permsByMember = new Map<string, PermissionKey[]>();
   for (const row of permsData ?? []) {
@@ -30,10 +50,7 @@ export default async function AdminTeamPage() {
   }
 
   const members: TeamMemberRow[] = (membersData ?? []).map((row) => {
-    const prof = row.profiles as unknown as {
-      full_name?: string | null;
-      email?: string | null;
-    } | null;
+    const prof = profileById.get(row.profile_id as string);
     return {
       membershipId: row.id as string,
       role: row.role as VenueRole,

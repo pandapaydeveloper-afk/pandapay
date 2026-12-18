@@ -1,11 +1,8 @@
-import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { deriveDeterministicQrToken } from "@/lib/security/qr-token";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { confirmOrderWithMercadoPagoPayment } from "@/modules/payments/confirm-order";
 import {
-  decryptMpOAuthPayload,
   fetchMercadoPagoPayment,
-  reconcileMercadoPagoPayment,
   verifyMercadoPagoWebhookSignature,
 } from "@/modules/payments/mercadopago";
 import type { PaymentMode } from "@/types/domain";
@@ -24,9 +21,14 @@ export async function POST(request: NextRequest) {
     body = {};
   }
 
-  const topic = body.type ?? body.topic ?? searchParams.get("type") ?? searchParams.get("topic");
+  const topic =
+    body.type ?? body.topic ?? searchParams.get("type") ?? searchParams.get("topic");
   const dataId = String(
-    body.data?.id ?? body.id ?? searchParams.get("data.id") ?? searchParams.get("id") ?? "",
+    body.data?.id ??
+      body.id ??
+      searchParams.get("data.id") ??
+      searchParams.get("id") ??
+      "",
   ).trim();
 
   if (topic !== "payment" || !dataId) {
@@ -60,7 +62,6 @@ export async function POST(request: NextRequest) {
 
   const admin = createSupabaseAdminClient();
 
-  // Primero consultar con token principal; si es Split con token de boliche, puede requerir token secundario
   let payment;
   try {
     payment = await fetchMercadoPagoPayment(dataId, defaultMpToken);
@@ -101,84 +102,27 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ received: true, paymentStatus: payment.status });
   }
 
-  // Si es Split con cuenta secundaria y se requiere re-consulta con token OAuth del boliche:
-  if (order.payment_mode_snapshot === "split") {
-    const { data: paySettings } = await admin
-      .from("venue_payment_settings")
-      .select("mp_oauth_data_encrypted")
-      .eq("venue_id", order.venue_id)
-      .maybeSingle();
-
-    if (paySettings?.mp_oauth_data_encrypted) {
-      try {
-        const oauth = decryptMpOAuthPayload(
-          paySettings.mp_oauth_data_encrypted as string,
-        );
-        if (typeof oauth.access_token === "string") {
-          payment = await fetchMercadoPagoPayment(dataId, oauth.access_token);
-        }
-      } catch {
-        // Mantener consulta verificada previa si el token del vendedor no aplica
-      }
-    }
-  }
-
-  const reconciled = reconcileMercadoPagoPayment(
-    order.payment_mode_snapshot as PaymentMode,
+  const confirmed = await confirmOrderWithMercadoPagoPayment({
+    orderId,
+    venueId: order.venue_id as string,
+    paymentMode: order.payment_mode_snapshot as PaymentMode,
     payment,
-  );
+  });
 
-  // Obtener líneas de la orden para generar 1 QR individual por cada unidad comprada
-  const { data: orderItems } = await admin
-    .from("order_items")
-    .select("id, quantity_purchased")
-    .eq("order_id", orderId);
-
-  const qrRows: {
-    id: string;
-    order_item_id: string;
-    unit_index: number;
-    token_hash: string;
-  }[] = [];
-
-  for (const item of orderItems ?? []) {
-    const qty = item.quantity_purchased as number;
-    for (let unitIndex = 1; unitIndex <= qty; unitIndex += 1) {
-      const qrPassId = randomUUID();
-      const { tokenHash } = deriveDeterministicQrToken({
-        qrPassId,
-        orderItemId: item.id as string,
-        unitIndex,
-      });
-      qrRows.push({
-        id: qrPassId,
-        order_item_id: item.id as string,
-        unit_index: unitIndex,
-        token_hash: tokenHash,
-      });
-    }
-  }
-
-  const { data: confirmResult, error: confirmErr } = await admin.rpc(
-    "confirm_order_payment_and_emit_qrs",
-    {
-      p_order_id: orderId,
-      p_mp_payment_id: String(payment.id),
-      p_mp_fee_cents: reconciled.mpFeeCents,
-      p_mp_charges_cents: reconciled.mpChargesCents,
-      p_platform_fee_cents: reconciled.platformFeeCents,
-      p_net_venue_cents: reconciled.netToVenueCents,
-      p_mp_raw_snapshot: reconciled.rawSnapshot,
-      p_qr_rows: qrRows,
-    },
-  );
-
-  if (confirmErr) {
+  if (!confirmed.ok) {
     return NextResponse.json(
-      { error: confirmErr.message },
+      { error: confirmed.error ?? "No se pudieron emitir los QR." },
       { status: 500 },
     );
   }
 
-  return NextResponse.json({ received: true, result: confirmResult });
+  return NextResponse.json({
+    received: true,
+    result: {
+      ok: true,
+      already_paid: confirmed.alreadyPaid ?? false,
+      order_id: orderId,
+      qr_count: confirmed.qrCount ?? 0,
+    },
+  });
 }

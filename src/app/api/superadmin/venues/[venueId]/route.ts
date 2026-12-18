@@ -12,7 +12,13 @@ export async function PATCH(
   if (!guard.ok) return guard.response;
 
   const { venueId } = await context.params;
-  let body: { status?: VenueStatus; name?: string; city?: string };
+  let body: {
+    status?: VenueStatus;
+    name?: string;
+    city?: string;
+    address?: string;
+    description?: string;
+  };
   try {
     body = await request.json();
   } catch {
@@ -39,6 +45,12 @@ export async function PATCH(
   }
   if (body.city !== undefined) {
     updates.city = body.city.trim() || null;
+  }
+  if (body.address !== undefined) {
+    updates.address = body.address.trim() || null;
+  }
+  if (body.description !== undefined) {
+    updates.description = body.description.trim() || null;
   }
 
   const { data: updated, error } = await admin

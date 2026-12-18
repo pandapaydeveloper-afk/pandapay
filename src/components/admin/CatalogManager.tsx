@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
@@ -95,13 +96,21 @@ export function CatalogManager({
         method: "POST",
         body: fd,
       });
-      const data = (await res.json()) as { publicUrl?: string; error?: string };
+      const data = (await res.json()) as {
+        publicUrl?: string;
+        watermarked?: boolean;
+        error?: string;
+      };
       if (!res.ok || !data.publicUrl) {
         setErrorMsg(data.error ?? "Error subiendo foto.");
         return;
       }
       setProdImageUrl(data.publicUrl);
-      setFeedback("Foto cargada correctamente.");
+      setFeedback(
+        data.watermarked
+          ? "Foto cargada con marca de agua automática en esquina inferior derecha."
+          : "Foto cargada correctamente.",
+      );
     } finally {
       setBusy(false);
     }
@@ -236,9 +245,17 @@ export function CatalogManager({
           </GlassCard>
 
           <GlassCard accent="orange" className="space-y-3">
-            <h2 className="text-lg font-bold text-white">
-              Nuevo Producto / Trago
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-bold text-white">
+                Nuevo Producto / Trago
+              </h2>
+              <Link
+                href="/admin/consumiciones/preventa"
+                className="glass-pill rounded-xl px-3 py-1 text-xs font-semibold text-[#FF8A3D] hover:bg-white/10"
+              >
+                Preventas % OFF →
+              </Link>
+            </div>
             <form onSubmit={handleCreateProduct} className="space-y-2.5">
               <div className="grid grid-cols-2 gap-2.5">
                 <input
@@ -291,6 +308,10 @@ export function CatalogManager({
                 placeholder="Descripción corta (opcional)"
                 className="w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm text-white"
               />
+              <p className="text-[11px] text-zinc-400">
+                Al subir una foto del ítem, se estampa automáticamente el logo
+                del local en la esquina inferior derecha.
+              </p>
 
               <button
                 type="submit"

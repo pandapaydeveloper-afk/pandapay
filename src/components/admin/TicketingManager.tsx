@@ -6,7 +6,15 @@ import { GlassCard } from "@/components/ui/GlassCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { getAvailablePresaleStock } from "@/modules/ticketing/contracts";
 import { formatMoneyArsFromCents } from "@/modules/ticketing/recurrence";
-import type { EventReleaseMode, EventStatus } from "@/types/domain";
+import {
+  TIER_CATEGORY_LABELS,
+  computeTierRemainingCapacity,
+} from "@/modules/ticketing/tier-capacity";
+import type {
+  EventReleaseMode,
+  EventStatus,
+  TicketTierCategory,
+} from "@/types/domain";
 
 export interface TemplateRow {
   id: string;
@@ -36,6 +44,7 @@ export interface TicketTypeRow {
   id: string;
   event_id: string;
   name: string;
+  tier_category?: TicketTierCategory;
   total_capacity: number;
   entry_valid_from: string;
   entry_valid_until: string;
@@ -99,6 +108,7 @@ export function TicketingManager({
   // Tipo de entrada
   const [ttEventId, setTtEventId] = useState(events[0]?.id ?? "");
   const [ttName, setTtName] = useState("Entrada General");
+  const [ttCategory, setTtCategory] = useState<TicketTierCategory>("general");
   const [ttCapacity, setTtCapacity] = useState("200");
   const [ttValidFrom, setTtValidFrom] = useState("");
   const [ttValidUntil, setTtValidUntil] = useState("");
@@ -229,6 +239,7 @@ export function TicketingManager({
           venueId,
           eventId: ttEventId,
           name: ttName,
+          tierCategory: ttCategory,
           totalCapacity: Number(ttCapacity),
           entryValidFrom: ttValidFrom,
           entryValidUntil: ttValidUntil,
@@ -471,6 +482,40 @@ export function TicketingManager({
                   ))}
                 </select>
                 <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTtCategory("general");
+                      if (!ttName || ttName === "Entrada VIP") {
+                        setTtName("Entrada General");
+                      }
+                    }}
+                    className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                      ttCategory === "general"
+                        ? "border-[#FF6B2B] bg-[#FF6B2B]/20 text-white"
+                        : "border-white/10 bg-white/5 text-zinc-400"
+                    }`}
+                  >
+                    Categoría General
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTtCategory("vip");
+                      if (!ttName || ttName === "Entrada General") {
+                        setTtName("Entrada VIP");
+                      }
+                    }}
+                    className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                      ttCategory === "vip"
+                        ? "border-[#A855F7] bg-[#7C3AED]/30 text-white"
+                        : "border-white/10 bg-white/5 text-zinc-400"
+                    }`}
+                  >
+                    Categoría VIP
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
                   <input
                     type="text"
                     required
@@ -636,13 +681,34 @@ export function TicketingManager({
                 <StatusBadge label={ev.status} tone="violet" />
               </div>
 
-              {ev.ticketTypes.map((tt) => (
+              <p className="text-[11px] text-zinc-400">
+                Regla activa: la venta se frena al alcanzar el cupo máximo y el
+                QR del cliente se desbloquea recién 30 minutos antes del inicio
+                del evento.
+              </p>
+              {ev.ticketTypes.map((tt) => {
+                const tierCat: TicketTierCategory =
+                  tt.tier_category === "vip" ? "vip" : "general";
+                const tierRemaining = computeTierRemainingCapacity(
+                  tt.total_capacity,
+                  tt.batches,
+                );
+                return (
                 <div
                   key={tt.id}
                   className="space-y-1.5 rounded-lg border border-white/10 bg-black/25 p-3 text-xs"
                 >
-                  <div className="flex flex-wrap justify-between gap-2">
-                    <strong className="text-white">{tt.name}</strong>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <strong className="text-white">{tt.name}</strong>
+                      <StatusBadge
+                        label={TIER_CATEGORY_LABELS[tierCat]}
+                        tone={tierCat === "vip" ? "violet" : "orange"}
+                      />
+                      <span className="font-mono text-[11px] text-zinc-300">
+                        Cupo libre: {tierRemaining}/{tt.total_capacity}
+                      </span>
+                    </div>
                     <span className="text-zinc-400">
                       Ingreso:{" "}
                       {new Date(tt.entry_valid_from).toLocaleTimeString("es-AR", {
@@ -683,7 +749,8 @@ export function TicketingManager({
                     </div>
                   ))}
                 </div>
-              ))}
+                );
+              })}
             </div>
           ))}
         </div>

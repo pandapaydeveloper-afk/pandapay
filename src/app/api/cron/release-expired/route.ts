@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
-export async function POST(request: NextRequest) {
+async function handleReleaseExpired(request: NextRequest) {
   const cronSecret = process.env.CRON_SECRET ?? "";
   if (cronSecret) {
     const authHeader = request.headers.get("authorization");
@@ -17,4 +17,12 @@ export async function POST(request: NextRequest) {
   }
 
   return NextResponse.json({ releasedOrders: data ?? 0 });
+}
+
+export async function GET(request: NextRequest) {
+  return handleReleaseExpired(request);
+}
+
+export async function POST(request: NextRequest) {
+  return handleReleaseExpired(request);
 }

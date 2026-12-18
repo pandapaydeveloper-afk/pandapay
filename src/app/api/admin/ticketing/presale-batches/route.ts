@@ -66,6 +66,29 @@ export async function POST(request: NextRequest) {
   }
 
   const admin = createSupabaseAdminClient();
+  const { data: ticketType } = await admin
+    .from("ticket_types")
+    .select("id, name, total_capacity")
+    .eq("id", ticketTypeId)
+    .eq("venue_id", venueId)
+    .maybeSingle();
+
+  if (!ticketType) {
+    return NextResponse.json(
+      { error: "Tipo de entrada no encontrado para este boliche." },
+      { status: 404 },
+    );
+  }
+
+  if ((body.stockTotal ?? 0) > (ticketType.total_capacity as number)) {
+    return NextResponse.json(
+      {
+        error: `El stock de la tanda (${body.stockTotal}) no puede superar el cupo máximo de "${ticketType.name}" (${ticketType.total_capacity}).`,
+      },
+      { status: 400 },
+    );
+  }
+
   const { data: batch, error } = await admin
     .from("presale_batches")
     .insert({

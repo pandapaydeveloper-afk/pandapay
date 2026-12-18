@@ -189,7 +189,9 @@ export async function createMercadoPagoPreference(params: {
   items: { title: string; quantity: number; unitPricePesos: number }[];
   marketplaceFeePesos?: number;
   appUrl: string;
+  backUrlsBaseUrl?: string;
 }): Promise<{ id: string; initPoint: string; sandboxInitPoint: string }> {
+  const backBase = (params.backUrlsBaseUrl || params.appUrl).replace(/\/+$/, "");
   const body: Record<string, unknown> = {
     items: params.items.map((item) => ({
       title: item.title,
@@ -198,15 +200,18 @@ export async function createMercadoPagoPreference(params: {
       unit_price: item.unitPricePesos,
     })),
     external_reference: params.orderId,
-    notification_url: `${params.appUrl}/api/webhooks/mercadopago`,
+    notification_url: `${params.appUrl.replace(/\/+$/, "")}/api/webhooks/mercadopago`,
     back_urls: {
-      success: `${params.appUrl}/checkout/resultado?status=success&orderId=${params.orderId}`,
-      pending: `${params.appUrl}/checkout/resultado?status=pending&orderId=${params.orderId}`,
-      failure: `${params.appUrl}/checkout/resultado?status=failure&orderId=${params.orderId}`,
+      success: `${backBase}/checkout/resultado?status=success&orderId=${params.orderId}`,
+      pending: `${backBase}/checkout/resultado?status=pending&orderId=${params.orderId}`,
+      failure: `${backBase}/checkout/resultado?status=failure&orderId=${params.orderId}`,
     },
-    auto_return: "approved",
     statement_descriptor: `PANDAPAY ${params.venueName}`.slice(0, 22),
   };
+
+  if (backBase.startsWith("https://")) {
+    body.auto_return = "approved";
+  }
 
   if (params.marketplaceFeePesos && params.marketplaceFeePesos > 0) {
     body.marketplace_fee = params.marketplaceFeePesos;
@@ -262,4 +267,30 @@ export async function fetchMercadoPagoPayment(
   }
 
   return (await res.json()) as MercadoPagoPaymentResource;
+}
+
+/**
+ * Busca pagos en Mercado Pago asociados a una orden (external_reference),
+ * útil para conciliar al instante cuando el cliente vuelve del checkout antes del webhook.
+ */
+export async function searchMercadoPagoPaymentsByOrder(
+  orderId: string,
+  accessToken: string,
+): Promise<MercadoPagoPaymentResource[]> {
+  const url = `https://api.mercadopago.com/v1/payments/search?external_reference=${encodeURIComponent(orderId)}&sort=date_created&criteria=desc&limit=5`;
+  const res = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    return [];
+  }
+
+  const data = (await res.json()) as {
+    results?: MercadoPagoPaymentResource[];
+  };
+  return data.results ?? [];
 }

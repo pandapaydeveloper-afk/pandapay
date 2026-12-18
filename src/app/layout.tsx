@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { ServiceWorkerRegistrar } from "@/components/pwa/ServiceWorkerRegistrar";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -24,9 +25,14 @@ export const metadata: Metadata = {
   description:
     "Plataforma multi-boliche para descubrir establecimientos cercanos, comprar entradas y consumiciones y validar QR individuales.",
   manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "PandaPay",
+  },
   icons: {
-    icon: "/brand/logo-app-icon.jpg",
-    apple: "/brand/logo-app-icon.jpg",
+    icon: "/brand/logo-app-icon.png",
+    apple: "/brand/logo-app-icon-maskable.png",
   },
 };
 
@@ -47,6 +53,7 @@ export default function RootLayout({
       className={`${plusJakarta.variable} ${jetbrainsMono.variable} dark`}
     >
       <body className="ambient-backdrop font-sans antialiased selection:bg-[#FF6B2B]/30 selection:text-white">
+        <ServiceWorkerRegistrar />
         {children}
       </body>
     </html>

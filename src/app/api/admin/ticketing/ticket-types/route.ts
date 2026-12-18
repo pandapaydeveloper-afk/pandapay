@@ -8,6 +8,7 @@ export async function POST(request: NextRequest) {
     venueId?: string;
     eventId?: string;
     name?: string;
+    tierCategory?: "general" | "vip";
     description?: string | null;
     totalCapacity?: number;
     entryValidFrom?: string;
@@ -52,12 +53,15 @@ export async function POST(request: NextRequest) {
   if (!guard.ok) return guard.response;
 
   const admin = createSupabaseAdminClient();
+  const tierCategory = body.tierCategory === "vip" ? "vip" : "general";
+
   const { data: ticketType, error } = await admin
     .from("ticket_types")
     .insert({
       venue_id: venueId,
       event_id: eventId,
       name,
+      tier_category: tierCategory,
       description: body.description?.trim() || null,
       total_capacity: totalCapacity,
       entry_valid_from: new Date(body.entryValidFrom).toISOString(),
@@ -81,7 +85,12 @@ export async function POST(request: NextRequest) {
     action: "ticket_type_created",
     entityType: "ticket_types",
     entityId: ticketType.id,
-    afterData: { event_id: eventId, name, total_capacity: totalCapacity },
+    afterData: {
+      event_id: eventId,
+      name,
+      tier_category: tierCategory,
+      total_capacity: totalCapacity,
+    },
   });
 
   return NextResponse.json({ ticketType }, { status: 201 });

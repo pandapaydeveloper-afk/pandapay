@@ -43,7 +43,12 @@ export async function POST(request: NextRequest) {
   });
   if (!guard.ok) return guard.response;
 
-  if (!canAssignVenueRole(guard.membership.role, targetRole)) {
+  if (
+    !canAssignVenueRole(
+      guard.isSuperadminOverride ? "superadmin" : guard.membership.role,
+      targetRole,
+    )
+  ) {
     return NextResponse.json(
       { error: "No tenés jerarquía suficiente para crear ese rol." },
       { status: 403 },

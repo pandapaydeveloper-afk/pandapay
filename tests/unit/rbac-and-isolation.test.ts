@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   canActorApprovePaymentModeChange,
@@ -100,5 +102,35 @@ describe("Aislamiento multi-tenant y permisos por rol", () => {
     expect(canPubliclyRegisterRole("superadmin")).toBe(false);
     expect(canActorApprovePaymentModeChange(ownerVenueA)).toBe(false);
     expect(canActorApprovePaymentModeChange(superadminActor)).toBe(true);
+  });
+
+  it("permite al Superadmin ingresar directamente a la vista dueño de cualquier boliche sin perder aislamiento de dueños", () => {
+    expect(hasVenuePermission(superadminActor, VENUE_A, "sales.view")).toBe(true);
+    expect(hasVenuePermission(superadminActor, VENUE_B, "staff.manage")).toBe(true);
+    expect(canAssignVenueRole("superadmin", "owner")).toBe(true);
+
+    const enterVenueApi = readFileSync(
+      path.resolve(process.cwd(), "src/app/api/superadmin/enter-venue/route.ts"),
+      "utf8",
+    );
+    expect(enterVenueApi).toContain("requireSuperadminApi");
+    expect(enterVenueApi).toContain("SUPERADMIN_ADMIN_VENUE_COOKIE");
+
+    const apiGuardsSource = readFileSync(
+      path.resolve(process.cwd(), "src/modules/auth/api-guards.ts"),
+      "utf8",
+    );
+    expect(apiGuardsSource).toContain("isSuperadminActor");
+    expect(apiGuardsSource).toContain("isSuperadminOverride");
+
+    const consoleSource = readFileSync(
+      path.resolve(
+        process.cwd(),
+        "src/components/superadmin/SuperadminConsole.tsx",
+      ),
+      "utf8",
+    );
+    expect(consoleSource).toContain("Entrar como Dueño");
+    expect(consoleSource).toContain("/api/superadmin/enter-venue");
   });
 });

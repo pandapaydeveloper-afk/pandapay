@@ -2,13 +2,18 @@
 
 import jsQR from "jsqr";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { BarPendingDrinkItem } from "@/app/api/qr/bar-pending/route";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 
 interface ValidationResponse {
   approved: boolean;
   result: string;
+  stage?: "preparing" | "used" | "active";
+  qr_pass_id?: string;
   label?: string;
+  pickup_pin?: string | null;
+  customer_name?: string | null;
   event_date?: string | null;
   entry_window?: string | null;
   used_at?: string | null;
@@ -41,49 +46,144 @@ export function StaffQrScanner({
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [validating, setValidating] = useState(false);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [result, setResult] = useState<ValidationResponse | null>(null);
+  const [pendingDrinks, setPendingDrinks] = useState<BarPendingDrinkItem[]>([]);
   const [manualToken, setManualToken] = useState("");
   const [approvedCount, setApprovedCount] = useState(0);
 
-  const validateToken = useCallback(async (token: string) => {
-    const clean = token.trim();
-    if (!clean) return;
-
-    const now = Date.now();
-    if (
-      lastScannedRef.current.token === clean &&
-      now - lastScannedRef.current.at < 3000
-    ) {
-      return;
-    }
-    lastScannedRef.current = { token: clean, at: now };
-
-    setValidating(true);
+  const loadPendingBarDrinks = useCallback(async () => {
+    if (mode !== "bar") return;
     try {
-      const res = await fetch("/api/qr/validate", {
+      const res = await fetch("/api/qr/bar-pending");
+      if (res.ok) {
+        const data = (await res.json()) as { items?: BarPendingDrinkItem[] };
+        if (data.items) {
+          setPendingDrinks(data.items);
+        }
+      }
+    } catch {
+      // Silencioso en caso de baja señal momentánea
+    }
+  }, [mode]);
+
+  useEffect(() => {
+    if (mode !== "bar") return;
+    void loadPendingBarDrinks();
+  }, [mode, loadPendingBarDrinks]);
+
+  const validateToken = useCallback(
+    async (token: string) => {
+      const clean = token.trim();
+      if (!clean) return;
+
+      const now = Date.now();
+      if (
+        lastScannedRef.current.token === clean &&
+        now - lastScannedRef.current.at < 3000
+      ) {
+        return;
+      }
+      lastScannedRef.current = { token: clean, at: now };
+
+      setValidating(true);
+      try {
+        const res = await fetch("/api/qr/validate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: clean }),
+        });
+        const data = (await res.json()) as ValidationResponse;
+        setResult(data);
+
+        if (data.approved && data.stage !== "preparing") {
+          setApprovedCount((c) => c + 1);
+        }
+        if (mode === "bar") {
+          void loadPendingBarDrinks();
+        }
+        if (typeof navigator !== "undefined" && navigator.vibrate) {
+          navigator.vibrate(data.approved ? [80] : [120, 60, 120]);
+        }
+      } catch {
+        setResult({
+          approved: false,
+          result: "network_error",
+          message: "Sin conexión para validar el QR contra el servidor.",
+        });
+      } finally {
+        setValidating(false);
+      }
+    },
+    [mode, loadPendingBarDrinks],
+  );
+
+  async function confirmBarDelivery(qrPassId: string) {
+    setConfirmingId(qrPassId);
+    try {
+      const res = await fetch("/api/qr/confirm-delivery", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: clean }),
+        body: JSON.stringify({ qrPassId }),
       });
       const data = (await res.json()) as ValidationResponse;
       setResult(data);
-
       if (data.approved) {
         setApprovedCount((c) => c + 1);
       }
       if (typeof navigator !== "undefined" && navigator.vibrate) {
         navigator.vibrate(data.approved ? [80] : [120, 60, 120]);
       }
+      await loadPendingBarDrinks();
     } catch {
       setResult({
         approved: false,
         result: "network_error",
-        message: "Sin conexión para validar el QR contra el servidor.",
+        message: "Error de conexión al confirmar la entrega.",
       });
     } finally {
-      setValidating(false);
+      setConfirmingId(null);
     }
-  }, []);
+  }
+
+  async function cancelBarDelivery(qrPassId: string) {
+    setConfirmingId(qrPassId);
+    try {
+      const res = await fetch("/api/qr/cancel-delivery", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ qrPassId }),
+      });
+      const data = (await res.json()) as ValidationResponse;
+      lastScannedRef.current = { token: "", at: 0 };
+      setResult(data);
+      if (typeof navigator !== "undefined" && navigator.vibrate) {
+        navigator.vibrate([50, 40, 50]);
+      }
+      await loadPendingBarDrinks();
+    } catch {
+      setResult({
+        approved: false,
+        result: "network_error",
+        message: "Error de conexión al cancelar la entrega.",
+      });
+    } finally {
+      setConfirmingId(null);
+    }
+  }
+
+  function selectPendingDrink(item: BarPendingDrinkItem) {
+    setResult({
+      approved: true,
+      result: "already_preparing",
+      stage: "preparing",
+      qr_pass_id: item.qrPassId,
+      label: item.label,
+      pickup_pin: item.pickupPin,
+      customer_name: item.customerName,
+      message: "TRAGO EN PREPARACIÓN — CONFIRMÁ LA ENTREGA AL TERMINAR",
+    });
+  }
 
   useEffect(() => {
     if (!cameraActive) return;
@@ -163,6 +263,11 @@ export function StaffQrScanner({
   }, [cameraActive, validateToken, validating]);
 
   const accentColor = mode === "door" ? "violet" : "orange";
+  const activePreparingId =
+    result?.stage === "preparing" ? result.qr_pass_id : null;
+  const otherPendingDrinks = pendingDrinks.filter(
+    (d) => d.qrPassId !== activePreparingId,
+  );
 
   return (
     <div className="space-y-4">
@@ -233,20 +338,84 @@ export function StaffQrScanner({
       {/* Resultado visual inmediato de validación */}
       {result && (
         <GlassCard
-          accent={result.approved ? "emerald" : "danger"}
+          accent={
+            !result.approved
+              ? "danger"
+              : result.stage === "preparing"
+                ? "orange"
+                : result.stage === "active"
+                  ? "violet"
+                  : "emerald"
+          }
           role="status"
-          className="space-y-1.5"
+          className="space-y-3"
         >
-          <StatusBadge
-            label={result.approved ? "APROBADO" : "RECHAZADO"}
-            tone={result.approved ? "success" : "danger"}
-          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <StatusBadge
+              label={
+                !result.approved
+                  ? "RECHAZADO"
+                  : result.stage === "preparing"
+                    ? "PREPARANDO • LIBERACIÓN PENDIENTE"
+                    : result.stage === "active"
+                      ? "ENTREGA CANCELADA • QR ACTIVO"
+                      : "APROBADO"
+              }
+              tone={
+                !result.approved
+                  ? "danger"
+                  : result.stage === "preparing"
+                    ? "warning"
+                    : result.stage === "active"
+                      ? "violet"
+                      : "success"
+              }
+            />
+            {result.pickup_pin && (
+              <span className="rounded-xl border border-[#FF8A3D]/50 bg-[#FF6B2B]/20 px-3 py-1 font-mono text-lg font-black tracking-[0.25em] text-[#FF8A3D]">
+                PIN {result.pickup_pin}
+              </span>
+            )}
+          </div>
+
           <h2 className="text-base font-extrabold text-white">
             {result.message}
           </h2>
+
+          {result.customer_name && (
+            <p className="text-sm font-medium text-zinc-200">
+              Cliente:{" "}
+              <strong className="text-white">{result.customer_name}</strong>
+            </p>
+          )}
+
           {result.label && (
             <p className="text-sm font-semibold text-zinc-100">{result.label}</p>
           )}
+
+          {result.stage === "preparing" && result.qr_pass_id && (
+            <div className="flex flex-col gap-2 pt-1 sm:flex-row">
+              <button
+                type="button"
+                disabled={confirmingId === result.qr_pass_id}
+                onClick={() => void confirmBarDelivery(result.qr_pass_id!)}
+                className="btn-pandapay-primary flex-1 cursor-pointer rounded-xl px-4 py-3 text-sm font-extrabold text-white disabled:opacity-60"
+              >
+                {confirmingId === result.qr_pass_id
+                  ? "Confirmando..."
+                  : "Confirmar entrega"}
+              </button>
+              <button
+                type="button"
+                disabled={confirmingId === result.qr_pass_id}
+                onClick={() => void cancelBarDelivery(result.qr_pass_id!)}
+                className="glass-pill cursor-pointer rounded-xl border border-rose-400/40 px-4 py-3 text-sm font-bold text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-60"
+              >
+                Cancelar entrega
+              </button>
+            </div>
+          )}
+
           {result.event_date && (
             <p className="text-xs text-zinc-300">
               Fecha: {result.event_date}
@@ -269,6 +438,57 @@ export function StaffQrScanner({
               })}
             </p>
           )}
+        </GlassCard>
+      )}
+
+      {/* Otros tragos en preparación (sin duplicar el botón Confirmar entrega) */}
+      {mode === "bar" && otherPendingDrinks.length > 0 && (
+        <GlassCard accent="orange" className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-white">
+              Otros tragos en preparación ({otherPendingDrinks.length})
+            </h3>
+            <StatusBadge label="En espera" tone="warning" />
+          </div>
+          <div className="space-y-2">
+            {otherPendingDrinks.map((item) => (
+              <div
+                key={item.qrPassId}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/35 p-3"
+              >
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {item.pickupPin && (
+                      <span className="rounded-lg bg-[#FF6B2B]/25 px-2 py-0.5 font-mono text-xs font-black tracking-widest text-[#FF8A3D]">
+                        {item.pickupPin}
+                      </span>
+                    )}
+                    <span className="text-xs font-bold text-white">
+                      {item.customerName}
+                    </span>
+                  </div>
+                  <p className="text-xs text-zinc-300">{item.label}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => selectPendingDrink(item)}
+                    className="glass-pill cursor-pointer rounded-xl px-3 py-1.5 text-xs font-semibold text-[#FF8A3D] hover:bg-white/10"
+                  >
+                    Gestionar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={confirmingId === item.qrPassId}
+                    onClick={() => void cancelBarDelivery(item.qrPassId)}
+                    className="glass-pill cursor-pointer rounded-xl px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/20 disabled:opacity-60"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         </GlassCard>
       )}
 

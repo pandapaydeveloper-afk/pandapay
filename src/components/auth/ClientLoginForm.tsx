@@ -7,6 +7,7 @@ import { AppleLogo, GoogleLogo } from "@/components/auth/OAuthLogos";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { validateClientIdentityProfile } from "@/modules/auth/contracts";
 
 type AuthFlowMode = "login" | "signup";
 type AuthMethodTab = "email" | "phone";
@@ -26,6 +27,8 @@ export function ClientLoginForm({
     useState<LoginEmailVariant>("password");
 
   const [fullName, setFullName] = useState("");
+  const [age, setAge] = useState("");
+  const [dni, setDni] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
@@ -76,13 +79,27 @@ export function ClientLoginForm({
       const cleanEmail = email.trim().toLowerCase();
 
       if (flowMode === "signup") {
+        const identity = validateClientIdentityProfile({
+          fullName,
+          age,
+          dni,
+        });
+        if (!identity.ok) {
+          setErrorMsg(identity.error);
+          return;
+        }
+
         const callbackUrl = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext())}`;
         const { data, error } = await supabase.auth.signUp({
           email: cleanEmail,
           password,
           options: {
             emailRedirectTo: callbackUrl,
-            data: { full_name: fullName.trim() || undefined },
+            data: {
+              full_name: identity.data.fullName,
+              age: identity.data.age,
+              dni: identity.data.dni,
+            },
           },
         });
         if (error) {
@@ -90,6 +107,11 @@ export function ClientLoginForm({
           return;
         }
         if (data.session) {
+          await fetch("/api/auth/complete-profile", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(identity.data),
+          }).catch(() => {});
           router.push(safeNext());
           router.refresh();
         } else {
@@ -315,18 +337,53 @@ export function ClientLoginForm({
             )}
 
             {flowMode === "signup" && (
-              <div className="space-y-1">
-                <label className="block text-xs font-medium text-zinc-300">
-                  Nombre completo
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Tu nombre"
-                  className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#A855F7] focus:outline-none"
-                />
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium text-zinc-300">
+                    Nombre completo *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={3}
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Ej. Sofía Martínez"
+                    className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#A855F7] focus:outline-none"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="block text-xs font-medium text-zinc-300">
+                      Edad (18+) *
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      min={18}
+                      max={110}
+                      value={age}
+                      onChange={(e) => setAge(e.target.value)}
+                      placeholder="Ej. 23"
+                      className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#A855F7] focus:outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-xs font-medium text-zinc-300">
+                      DNI *
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      required
+                      pattern="[0-9.\s]{7,12}"
+                      value={dni}
+                      onChange={(e) => setDni(e.target.value)}
+                      placeholder="Ej. 40123456"
+                      className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 font-mono text-sm text-white placeholder:text-zinc-500 focus:border-[#A855F7] focus:outline-none"
+                    />
+                  </div>
+                </div>
               </div>
             )}
 

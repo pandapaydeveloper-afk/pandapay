@@ -1,0 +1,19 @@
+{
+  "appId": "online.paypanda.app",
+  "appName": "PandaPay",
+  "webDir": "public",
+  "server": {
+    "androidScheme": "https",
+    "iosScheme": "https"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "backgroundColor": "#0B0A10",
+      "launchShowDuration": 1200
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#0B0A10"
+    }
+  }
+}

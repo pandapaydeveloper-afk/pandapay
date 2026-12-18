@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { queryNearbyVenuesWithCoords } from "@/modules/venues/nearby";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -28,17 +29,17 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ venues: [] });
   }
 
-  const { data, error } = await supabase.rpc("search_nearby_venues", {
-    p_lat: hasCoords ? lat : null,
-    p_lng: hasCoords ? lng : null,
-    p_radius_meters: Number.isFinite(radius) ? Math.round(radius) : 50000,
-    p_search: q?.trim() || null,
-    p_only_within_radius: hasCoords ? onlyWithinRadius : false,
+  const { venues, error } = await queryNearbyVenuesWithCoords(supabase, {
+    lat: hasCoords ? lat : null,
+    lng: hasCoords ? lng : null,
+    radiusMeters: Number.isFinite(radius) ? Math.round(radius) : 50000,
+    search: q?.trim() || null,
+    onlyWithinRadius: hasCoords ? onlyWithinRadius : false,
   });
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ error }, { status: 400 });
   }
 
-  return NextResponse.json({ venues: data ?? [] });
+  return NextResponse.json({ venues });
 }

@@ -5,7 +5,7 @@ import { MANAGER_PERMISSIONS_CATALOG } from "@/lib/permissions/catalog";
 import { requireVenueAdminContext } from "@/modules/auth/server";
 
 export default async function AdminHomePage() {
-  const { actor, membership, venue, grantedPermissions } =
+  const { actor, membership, venue, grantedPermissions, isSuperadminOverride } =
     await requireVenueAdminContext();
 
   const permLabels = new Map(
@@ -26,7 +26,13 @@ export default async function AdminHomePage() {
             <h1 className="text-2xl font-bold text-white">{venue.name}</h1>
           </div>
           <StatusBadge
-            label={membership.role === "owner" ? "Dueño" : "Encargado"}
+            label={
+              isSuperadminOverride
+                ? "Dueño (Superadmin)"
+                : membership.role === "owner"
+                  ? "Dueño"
+                  : "Encargado"
+            }
             tone={membership.role === "owner" ? "orange" : "violet"}
           />
         </div>
@@ -126,18 +132,18 @@ export default async function AdminHomePage() {
         <GlassCard accent="orange" className="flex flex-col justify-between gap-3">
           <div className="space-y-1">
             <h2 className="text-base font-bold text-white">
-              Modalidades y Cobros
+              Finanzas y Liquidaciones
             </h2>
             <p className="text-xs text-zinc-300">
-              Consultá las modalidades habilitadas por PandaPay, solicitá cambios
-              y contactá al soporte comercial por WhatsApp.
+              Consultá ventas brutas, aranceles reales de Mercado Pago, neto,
+              liquidaciones recibidas y modalidades habilitadas.
             </p>
           </div>
           <Link
             href="/admin/finanzas"
             className="btn-pandapay-primary inline-flex justify-center rounded-xl px-4 py-2 text-xs font-semibold text-white"
           >
-            Ver modalidades de cobro
+            Ver finanzas y cobros
           </Link>
         </GlassCard>
 

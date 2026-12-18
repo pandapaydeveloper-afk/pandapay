@@ -53,10 +53,12 @@ export type OrderItemType = "ticket" | "product";
 
 export type QrPassType = "ticket" | "consumption";
 
-export type QrPassStatus = "active" | "used" | "revoked" | "expired";
+export type QrPassStatus = "active" | "preparing" | "used" | "revoked" | "expired";
 
 export type QrValidationResult =
   | "approved"
+  | "preparing_started"
+  | "preparing_cancelled"
   | "rejected_already_used"
   | "rejected_wrong_venue"
   | "rejected_wrong_role"
@@ -77,6 +79,8 @@ export interface Profile {
   full_name: string | null;
   email: string | null;
   phone: string | null;
+  age: number | null;
+  dni: string | null;
   avatar_url: string | null;
   global_role: GlobalRole;
   is_internal_staff: boolean;
@@ -95,6 +99,16 @@ export interface GlobalSettings {
   updated_at: string;
 }
 
+export type TicketTierCategory = "general" | "vip";
+
+export interface VenueSocialLinks {
+  instagram?: string | null;
+  tiktok?: string | null;
+  facebook?: string | null;
+  website?: string | null;
+  whatsapp?: string | null;
+}
+
 export interface Venue {
   id: string;
   name: string;
@@ -103,10 +117,46 @@ export interface Venue {
   description: string | null;
   logo_url: string | null;
   cover_url: string | null;
+  gallery_urls?: string[] | null;
+  promo_video_url?: string | null;
+  social_links?: VenueSocialLinks | null;
+  carousel_autoplay?: boolean | null;
+  carousel_interval_seconds?: number | null;
+  sync_sales_with_schedule?: boolean | null;
+  sync_staff_with_schedule?: boolean | null;
   address: string | null;
   city: string | null;
   status: VenueStatus;
   created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProductPresale {
+  id: string;
+  venue_id: string;
+  product_id: string;
+  title: string | null;
+  discount_percent: number;
+  starts_at: string;
+  ends_at: string;
+  max_units: number | null;
+  units_reserved: number;
+  units_sold: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface VenueSchedule {
+  id: string;
+  venue_id: string;
+  day_of_week: number;
+  open_time: string;
+  close_time: string;
+  closes_next_day: boolean;
+  label: string | null;
+  is_active: boolean;
   created_at: string;
   updated_at: string;
 }

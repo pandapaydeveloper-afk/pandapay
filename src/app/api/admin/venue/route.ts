@@ -1,100 +1,166 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse } from "next/server";
 import { toPostGisPoint } from "@/lib/geo/format";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { recordAuditLog } from "@/modules/audit/service";
 import { requireVenueApiPermission } from "@/modules/auth/api-guards";
+import {
+  isValidCoordinates,
+  sanitizeGalleryUrls,
+  sanitizeHttpUrl,
+  sanitizePromoVideoUrl,
+  sanitizeVenueSocialLinks,
+} from "@/modules/venues/contracts";
+import type { VenueSocialLinks } from "@/types/domain";
 
-export async function PATCH(request: NextRequest) {
-  let body: {
-    venueId?: string;
-    name?: string;
-    description?: string | null;
-    address?: string | null;
-    city?: string | null;
-    logoUrl?: string | null;
-    coverUrl?: string | null;
-    latitude?: number | null;
-    longitude?: number | null;
-  };
+export async function PATCH(request: Request) {
   try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "JSON inválido." }, { status: 400 });
-  }
+    const body = (await request.json()) as {
+      venueId?: string;
+      name?: string;
+      description?: string | null;
+      address?: string | null;
+      city?: string | null;
+      logoUrl?: string | null;
+      coverUrl?: string | null;
+      galleryUrls?: string[] | null;
+      promoVideoUrl?: string | null;
+      socialLinks?: VenueSocialLinks | null;
+      latitude?: number | null;
+      longitude?: number | null;
+    };
 
-  const venueId = (body.venueId ?? "").trim();
-  if (!venueId) {
-    return NextResponse.json({ error: "Falta venueId." }, { status: 400 });
-  }
+    const venueId = body.venueId ?? "";
+    const guard = await requireVenueApiPermission(venueId, {
+      requireOwner: true,
+    });
+    if (!guard.ok) return guard.response;
 
-  const guard = await requireVenueApiPermission(venueId, { requireOwner: true });
-  if (!guard.ok) return guard.response;
-
-  const updates: Record<string, unknown> = {};
-  if (body.name !== undefined) {
-    if (body.name.trim().length < 2) {
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    if (!name) {
       return NextResponse.json(
-        { error: "El nombre del boliche debe tener al menos 2 caracteres." },
+        { error: "El nombre del boliche es obligatorio." },
         { status: 400 },
       );
     }
-    updates.name = body.name.trim();
-  }
-  if (body.description !== undefined) {
-    updates.description = body.description?.trim() || null;
-  }
-  if (body.address !== undefined) {
-    updates.address = body.address?.trim() || null;
-  }
-  if (body.city !== undefined) {
-    updates.city = body.city?.trim() || null;
-  }
-  if (body.logoUrl !== undefined) {
-    updates.logo_url = body.logoUrl?.trim() || null;
-  }
-  if (body.coverUrl !== undefined) {
-    updates.cover_url = body.coverUrl?.trim() || null;
-  }
-  if (
-    body.latitude !== undefined &&
-    body.longitude !== undefined &&
-    body.latitude !== null &&
-    body.longitude !== null
-  ) {
-    try {
-      updates.location = toPostGisPoint(body.latitude, body.longitude);
-    } catch (err) {
+
+    const updates: Record<string, unknown> = {
+      name,
+      description:
+        typeof body.description === "string"
+          ? body.description.trim() || null
+          : null,
+      address:
+        typeof body.address === "string" ? body.address.trim() || null : null,
+      city: typeof body.city === "string" ? body.city.trim() || null : null,
+      logo_url: body.logoUrl ? sanitizeHttpUrl(body.logoUrl) : null,
+      cover_url: body.coverUrl ? sanitizeHttpUrl(body.coverUrl) : null,
+    };
+
+    if (body.logoUrl && !updates.logo_url) {
       return NextResponse.json(
-        { error: err instanceof Error ? err.message : "Coordenadas inválidas." },
+        { error: "La URL del logo no es válida." },
         { status: 400 },
       );
     }
-  }
 
-  const admin = createSupabaseAdminClient();
-  const { data: updated, error } = await admin
-    .from("venues")
-    .update(updates)
-    .eq("id", venueId)
-    .select("*")
-    .single();
+    if (body.coverUrl && !updates.cover_url) {
+      return NextResponse.json(
+        { error: "La URL de la portada no es válida." },
+        { status: 400 },
+      );
+    }
 
-  if (error || !updated) {
+    if (body.galleryUrls !== undefined) {
+      const galleryCheck = sanitizeGalleryUrls(body.galleryUrls);
+      if (!galleryCheck.ok) {
+        return NextResponse.json(
+          { error: galleryCheck.error },
+          { status: 400 },
+        );
+      }
+      updates.gallery_urls = galleryCheck.urls;
+    }
+
+    if (body.promoVideoUrl !== undefined) {
+      const videoCheck = sanitizePromoVideoUrl(body.promoVideoUrl);
+      if (!videoCheck.ok) {
+        return NextResponse.json(
+          { error: videoCheck.error },
+          { status: 400 },
+        );
+      }
+      updates.promo_video_url = videoCheck.url;
+    }
+
+    if (body.socialLinks !== undefined) {
+      const socialCheck = sanitizeVenueSocialLinks(body.socialLinks);
+      if (!socialCheck.ok) {
+        return NextResponse.json(
+          { error: socialCheck.error },
+          { status: 400 },
+        );
+      }
+      updates.social_links = socialCheck.links;
+    }
+
+    const hasLat = body.latitude !== null && body.latitude !== undefined;
+    const hasLng = body.longitude !== null && body.longitude !== undefined;
+
+    if (hasLat !== hasLng) {
+      return NextResponse.json(
+        { error: "Debés informar latitud y longitud juntas." },
+        { status: 400 },
+      );
+    }
+
+    if (hasLat && hasLng) {
+      const lat = Number(body.latitude);
+      const lng = Number(body.longitude);
+      if (!isValidCoordinates(lat, lng)) {
+        return NextResponse.json(
+          { error: "Las coordenadas geográficas están fuera de rango." },
+          { status: 400 },
+        );
+      }
+      updates.location = toPostGisPoint(lat, lng);
+    }
+
+    const admin = createSupabaseAdminClient();
+    const { data: updated, error } = await admin
+      .from("venues")
+      .update(updates)
+      .eq("id", venueId)
+      .select("*")
+      .single();
+
+    if (error || !updated) {
+      return NextResponse.json(
+        { error: error?.message ?? "No se pudo actualizar el boliche." },
+        { status: 500 },
+      );
+    }
+
+    await admin.from("audit_logs").insert({
+      venue_id: venueId,
+      actor_profile_id: guard.actor.profile.id,
+      action: "venue_profile_updated",
+      entity_type: "venue",
+      entity_id: venueId,
+      metadata: {
+        updated_fields: Object.keys(updates),
+        superadmin_override: guard.isSuperadminOverride,
+      },
+    });
+
+    return NextResponse.json({ venue: updated }, { status: 200 });
+  } catch (err) {
     return NextResponse.json(
-      { error: error?.message ?? "No se pudo actualizar el boliche." },
-      { status: 400 },
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "Error inesperado actualizando el boliche.",
+      },
+      { status: 500 },
     );
   }
-
-  await recordAuditLog({
-    venueId,
-    actorProfileId: guard.actor.profile.id,
-    actorRole: "owner",
-    action: "venue_profile_updated",
-    entityType: "venues",
-    entityId: venueId,
-    afterData: updates,
-  });
-
-  return NextResponse.json({ venue: updated });
 }

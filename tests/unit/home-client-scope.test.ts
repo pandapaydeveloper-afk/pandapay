@@ -22,6 +22,7 @@ describe("Pantalla principal exclusiva para clientes", () => {
     expect(homeSource).toContain("InteractivePandaToken");
     expect(homeSource).toContain("DynamicNightBackdrop");
     expect(homeSource).toContain("StaffOrVenueModal");
+    expect(homeSource).toContain("redirectIfAuthenticatedFromLanding");
   });
 
   it("unifica el acceso de staff (/staff/login) y boliches (contacto@paypanda.online) en ¿Sos staff o boliche?", () => {
@@ -42,8 +43,7 @@ describe("Pantalla principal exclusiva para clientes", () => {
     expect(tokenSource).toContain("Tu trago, tu entrada,");
     expect(tokenSource).toContain("tu noche");
     // El dorso no debe contener un bloque de texto "PandaPay" dentro de la cara trasera
-    const afterBackStart =
-      tokenSource.split('backfaceVisibility: "hidden"')[2] ?? "";
+    const afterBackStart = tokenSource.split("backContent={")[1] ?? "";
     const backSection = afterBackStart.split("Debajo de la ficha")[0] ?? "";
     expect(backSection).not.toContain("PandaPay");
     expect(backSection).not.toContain(">Panda<");

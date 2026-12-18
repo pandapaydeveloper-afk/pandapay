@@ -1,22 +1,33 @@
-import {
-  ExploreVenuesClient,
-  type NearbyVenueItem,
-} from "@/components/client/ExploreVenuesClient";
+import { ExploreVenuesClient } from "@/components/client/ExploreVenuesClient";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getAuthenticatedActor } from "@/modules/auth/server";
+import { syncRecentPendingBuyerOrders } from "@/modules/payments/confirm-order";
+import {
+  queryNearbyVenuesWithCoords,
+  type NearbyVenueItem,
+} from "@/modules/venues/nearby";
 
 export default async function ClientExplorePage() {
   let initialVenues: NearbyVenueItem[] = [];
   const supabase = await createSupabaseServerClient();
 
-  if (supabase) {
-    const { data } = await supabase.rpc("search_nearby_venues", {
-      p_lat: null,
-      p_lng: null,
-      p_radius_meters: 50000,
-      p_search: null,
-      p_only_within_radius: false,
-    });
-    initialVenues = (data ?? []) as NearbyVenueItem[];
+  const [actor, venuesRes] = await Promise.all([
+    getAuthenticatedActor(),
+    supabase
+      ? queryNearbyVenuesWithCoords(supabase, {
+          lat: null,
+          lng: null,
+          radiusMeters: 50000,
+          search: null,
+          onlyWithinRadius: false,
+        })
+      : Promise.resolve({ venues: [], error: null }),
+  ]);
+
+  initialVenues = venuesRes.venues;
+
+  if (actor) {
+    await syncRecentPendingBuyerOrders(actor.profile.id);
   }
 
   return <ExploreVenuesClient initialVenues={initialVenues} />;
