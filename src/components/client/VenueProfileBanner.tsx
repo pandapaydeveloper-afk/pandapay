@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { VENUE_SOCIAL_LABELS, sanitizeHttpUrl } from "@/modules/venues/contracts";
@@ -77,12 +77,12 @@ function lerp(start: number, end: number, t: number): number {
   return start + (end - start) * t;
 }
 
-interface FloatingBrandMetrics {
+interface StaticBrandGeometry {
+  heroDocTop: number;
   heroLeft: number;
-  heroTop: number;
   heroWidth: number;
   viewportWidth: number;
-  progress: number;
+  nameBaseWidth: number;
 }
 
 export function VenueProfileBanner({
@@ -91,9 +91,13 @@ export function VenueProfileBanner({
   venue: PublicVenueProfile;
 }) {
   const heroRef = useRef<HTMLDivElement | null>(null);
-  const [brandMetrics, setBrandMetrics] = useState<FloatingBrandMetrics | null>(
-    null,
-  );
+  const pillRef = useRef<HTMLButtonElement | null>(null);
+  const logoRef = useRef<HTMLDivElement | null>(null);
+  const nameRef = useRef<HTMLHeadingElement | null>(null);
+  const metaRef = useRef<HTMLDivElement | null>(null);
+  const geomRef = useRef<StaticBrandGeometry | null>(null);
+  const currentProgressRef = useRef(0);
+  const [readyForGpuLayer, setReadyForGpuLayer] = useState(false);
   const [activeSlide, setActiveSlide] = useState(0);
   const [carouselPaused, setCarouselPaused] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -108,38 +112,123 @@ export function VenueProfileBanner({
   const schedules = venue.schedules ?? [];
 
   useEffect(() => {
+    setReadyForGpuLayer(true);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!readyForGpuLayer) return;
+
     let rafId = 0;
 
-    const measure = () => {
-      rafId = 0;
-      const el = heroRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
+    const applyFrame = (p: number) => {
+      const geom = geomRef.current;
+      const logoEl = logoRef.current;
+      const nameEl = nameRef.current;
+      const pillEl = pillRef.current;
+      if (!geom || !logoEl || !nameEl || !pillEl) return;
+
       const scrollY = window.scrollY || window.pageYOffset || 0;
-      const progress = Math.min(1, Math.max(0, scrollY / 140));
-      setBrandMetrics({
+      const liveHeroTop = geom.heroDocTop - scrollY;
+
+      const logoScale = lerp(1, 0.6, p);
+      const logoX = lerp(geom.heroLeft + 16, geom.viewportWidth / 2 - 18, p);
+      const logoY = lerp(liveHeroTop + 20, 14, p);
+      logoEl.style.transform = `translate3d(${logoX.toFixed(2)}px, ${logoY.toFixed(2)}px, 0) scale(${logoScale.toFixed(4)})`;
+
+      const nameScale = lerp(1, 0.5625, p);
+      const scaledNameWidth = geom.nameBaseWidth * nameScale;
+      const nameX = lerp(
+        geom.heroLeft + 90,
+        geom.viewportWidth / 2 - scaledNameWidth / 2,
+        p,
+      );
+      const nameY = lerp(liveHeroTop + 34, 53, p);
+      nameEl.style.transform = `translate3d(${nameX.toFixed(2)}px, ${nameY.toFixed(2)}px, 0) scale(${nameScale.toFixed(4)})`;
+
+      const pillOpacity = p > 0.18 ? Math.min(1, (p - 0.18) / 0.72) : 0;
+      const pillScale = lerp(0.92, 1, p);
+      pillEl.style.opacity = pillOpacity.toFixed(3);
+      pillEl.style.transform = `translate3d(-50%, 0, 0) scale(${pillScale.toFixed(4)})`;
+      pillEl.style.pointerEvents = pillOpacity > 0.35 ? "auto" : "none";
+
+      if (metaRef.current) {
+        metaRef.current.style.opacity = Math.max(0, 1 - p * 1.5).toFixed(3);
+      }
+    };
+
+    const measureGeometry = () => {
+      const heroEl = heroRef.current;
+      const nameEl = nameRef.current;
+      if (!heroEl || !nameEl) return;
+      const rect = heroEl.getBoundingClientRect();
+      const scrollY = window.scrollY || window.pageYOffset || 0;
+      const heroWidth = rect.width;
+      const unscaledMax = Math.min(340, Math.max(160, heroWidth - 110));
+      nameEl.style.maxWidth = `${unscaledMax}px`;
+
+      geomRef.current = {
+        heroDocTop: rect.top + scrollY,
         heroLeft: rect.left,
-        heroTop: rect.top,
-        heroWidth: rect.width,
+        heroWidth,
         viewportWidth: window.innerWidth,
-        progress,
+        nameBaseWidth: nameEl.offsetWidth,
+      };
+    };
+
+    const tick = () => {
+      rafId = 0;
+      const scrollY = window.scrollY || window.pageYOffset || 0;
+      const targetP = Math.min(1, Math.max(0, scrollY / 145));
+      const curr = currentProgressRef.current;
+      const diff = targetP - curr;
+
+      const nextP = Math.abs(diff) < 0.002 ? targetP : curr + diff * 0.24;
+      currentProgressRef.current = nextP;
+      applyFrame(nextP);
+
+      if (Math.abs(targetP - nextP) >= 0.002) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    const scheduleTick = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    const handleResize = () => {
+      measureGeometry();
+      applyFrame(currentProgressRef.current);
+      scheduleTick();
+    };
+
+    measureGeometry();
+    const initialTarget = Math.min(
+      1,
+      Math.max(0, (window.scrollY || window.pageYOffset || 0) / 145),
+    );
+    currentProgressRef.current = initialTarget;
+    applyFrame(initialTarget);
+
+    let active = true;
+    if (typeof document !== "undefined" && document.fonts?.ready) {
+      void document.fonts.ready.then(() => {
+        if (!active) return;
+        measureGeometry();
+        applyFrame(currentProgressRef.current);
       });
-    };
+    }
 
-    const onScrollOrResize = () => {
-      if (rafId) return;
-      rafId = window.requestAnimationFrame(measure);
-    };
-
-    measure();
-    window.addEventListener("scroll", onScrollOrResize, { passive: true });
-    window.addEventListener("resize", onScrollOrResize, { passive: true });
+    window.addEventListener("scroll", scheduleTick, { passive: true });
+    window.addEventListener("resize", handleResize, { passive: true });
     return () => {
+      active = false;
       if (rafId) window.cancelAnimationFrame(rafId);
-      window.removeEventListener("scroll", onScrollOrResize);
-      window.removeEventListener("resize", onScrollOrResize);
+      window.removeEventListener("scroll", scheduleTick);
+      window.removeEventListener("resize", handleResize);
     };
-  }, []);
+  }, [readyForGpuLayer, venue.name]);
 
   useEffect(() => {
     if (
@@ -167,30 +256,6 @@ export function VenueProfileBanner({
     })
     .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
-  const progress = brandMetrics?.progress ?? 0;
-  const pillOpacity = progress > 0.2 ? (progress - 0.2) / 0.8 : 0;
-
-  // Geometría interpolada de la única instancia de logo + nombre
-  const logoSize = brandMetrics ? lerp(60, 36, progress) : 60;
-  const logoLeft = brandMetrics
-    ? lerp(brandMetrics.heroLeft + 16, brandMetrics.viewportWidth / 2 - 18, progress)
-    : 0;
-  const logoTop = brandMetrics
-    ? lerp(brandMetrics.heroTop + 20, 14, progress)
-    : 0;
-
-  const nameLeft = brandMetrics
-    ? lerp(brandMetrics.heroLeft + 90, brandMetrics.viewportWidth / 2, progress)
-    : 0;
-  const nameTop = brandMetrics
-    ? lerp(brandMetrics.heroTop + 34, 53, progress)
-    : 0;
-  const nameShiftX = lerp(0, -50, progress);
-  const nameFontSize = lerp(24, 13, progress);
-  const nameMaxWidth = brandMetrics
-    ? lerp(Math.max(160, brandMetrics.heroWidth - 110), 210, progress)
-    : 240;
-
   return (
     <div className="space-y-4">
       {/* Hero con foto de portada como marca de agua y detalles en pie izquierdo */}
@@ -209,8 +274,8 @@ export function VenueProfileBanner({
           )}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B0A10]/95 via-[#0B0A10]/45 to-[#0B0A10]/25" />
 
-          {/* Fallback SSR previo a hidratación (se reemplaza por la única capa fija medida en 0px) */}
-          {!brandMetrics && (
+          {/* Fallback SSR previo a hidratación (se reemplaza en 0px por la única capa GPU fija) */}
+          {!readyForGpuLayer && (
             <div className="absolute top-5 right-4 left-4 flex items-center gap-3.5">
               <VenueLogoAvatar
                 logoUrl={venue.logo_url}
@@ -225,8 +290,8 @@ export function VenueProfileBanner({
 
           {/* Ubicación e insignias al pie izquierdo del hero */}
           <div
-            className="absolute right-4 bottom-3.5 left-4 transition-opacity duration-150"
-            style={{ opacity: Math.max(0, 1 - progress * 1.5) }}
+            ref={metaRef}
+            className="absolute right-4 bottom-3.5 left-4 will-change-[opacity]"
           >
             <p className="truncate text-xs text-zinc-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">
               {[venue.city, venue.address].filter(Boolean).join(" • ") ||
@@ -258,22 +323,15 @@ export function VenueProfileBanner({
         </div>
       </GlassCard>
 
-      {/* Única instancia animada de Logo + Nombre: inicia a la izquierda sobre la foto y flota al centro superior al scrollear */}
-      {brandMetrics && (
+      {/* Única instancia GPU animada de Logo + Nombre (60/120fps sin re-renders ni reflows) */}
+      {readyForGpuLayer && (
         <>
           <button
+            ref={pillRef}
             type="button"
             onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
             aria-label={`Subir al inicio de ${venue.name}`}
-            className={`fixed top-2 left-1/2 z-30 flex h-[66px] min-w-[144px] max-w-[248px] items-end justify-center rounded-2xl border border-white/15 bg-[#0B0A10]/85 px-5 pb-2 shadow-[0_12px_36px_rgba(0,0,0,0.7)] backdrop-blur-xl ${
-              pillOpacity > 0.35
-                ? "cursor-pointer pointer-events-auto"
-                : "pointer-events-none"
-            }`}
-            style={{
-              opacity: pillOpacity,
-              transform: `translate3d(-50%, 0, 0) scale(${lerp(0.9, 1, progress)})`,
-            }}
+            className="pointer-events-none fixed top-2 left-1/2 z-30 flex h-[66px] min-w-[144px] max-w-[248px] items-end justify-center rounded-2xl border border-white/15 bg-[#0B0A10]/85 px-5 pb-2 opacity-0 shadow-[0_12px_36px_rgba(0,0,0,0.7)] backdrop-blur-xl will-change-[transform,opacity]"
           >
             <span
               aria-hidden="true"
@@ -283,16 +341,10 @@ export function VenueProfileBanner({
             </span>
           </button>
 
-          {/* Logo animado único */}
+          {/* Logo animado único (transformOrigin top-left para scale puro en GPU) */}
           <div
-            className="pointer-events-none fixed z-30 overflow-hidden border border-white/30 bg-[#0B0A10]/85 shadow-[0_4px_22px_rgba(124,58,237,0.45)]"
-            style={{
-              left: `${logoLeft}px`,
-              top: `${logoTop}px`,
-              width: `${logoSize}px`,
-              height: `${logoSize}px`,
-              borderRadius: `${lerp(16, 11, progress)}px`,
-            }}
+            ref={logoRef}
+            className="pointer-events-none fixed top-0 left-0 z-30 h-[60px] w-[60px] origin-top-left overflow-hidden rounded-2xl border border-white/30 bg-[#0B0A10]/85 shadow-[0_4px_22px_rgba(124,58,237,0.45)] will-change-transform"
           >
             {venue.logo_url ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -308,18 +360,10 @@ export function VenueProfileBanner({
             )}
           </div>
 
-          {/* Nombre único: a la derecha del logo al inicio y justo debajo centrado al scrollear */}
+          {/* Nombre único (24px -> scale(0.5625) en GPU, sin re-layout de fuentes) */}
           <h1
-            className="pointer-events-none fixed z-30 truncate font-extrabold text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]"
-            style={{
-              left: `${nameLeft}px`,
-              top: `${nameTop}px`,
-              maxWidth: `${nameMaxWidth}px`,
-              fontSize: `${nameFontSize}px`,
-              lineHeight: 1.2,
-              textAlign: progress > 0.5 ? "center" : "left",
-              transform: `translate3d(${nameShiftX}%, 0, 0)`,
-            }}
+            ref={nameRef}
+            className="pointer-events-none fixed top-0 left-0 z-30 origin-top-left truncate text-[24px] leading-[1.2] font-extrabold text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] will-change-transform"
           >
             {venue.name}
           </h1>
