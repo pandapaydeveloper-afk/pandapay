@@ -331,7 +331,7 @@ export function VenueProfileBanner({
             type="button"
             onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
             aria-label={`Subir al inicio de ${venue.name}`}
-            className="pointer-events-none fixed top-2 left-1/2 z-30 flex h-[66px] min-w-[144px] max-w-[248px] items-end justify-center rounded-2xl border border-white/15 bg-[#0B0A10]/85 px-5 pb-2 opacity-0 shadow-[0_12px_36px_rgba(0,0,0,0.7)] backdrop-blur-xl will-change-[transform,opacity]"
+            className="pointer-events-none fixed top-2 left-1/2 z-30 flex h-[66px] min-w-[144px] max-w-[248px] items-end justify-center rounded-2xl bg-transparent px-5 pb-2 opacity-0 will-change-[transform,opacity]"
           >
             <span
               aria-hidden="true"
@@ -344,7 +344,7 @@ export function VenueProfileBanner({
           {/* Logo animado único (transformOrigin top-left para scale puro en GPU) */}
           <div
             ref={logoRef}
-            className="pointer-events-none fixed top-0 left-0 z-30 h-[60px] w-[60px] origin-top-left overflow-hidden rounded-2xl border border-white/30 bg-[#0B0A10]/85 shadow-[0_4px_22px_rgba(124,58,237,0.45)] will-change-transform"
+            className="pointer-events-none fixed top-0 left-0 z-30 h-[60px] w-[60px] origin-top-left overflow-hidden rounded-2xl bg-transparent drop-shadow-[0_6px_18px_rgba(0,0,0,0.75)] will-change-transform"
           >
             {venue.logo_url ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -363,7 +363,7 @@ export function VenueProfileBanner({
           {/* Nombre único (24px -> scale(0.5625) en GPU, sin re-layout de fuentes) */}
           <h1
             ref={nameRef}
-            className="pointer-events-none fixed top-0 left-0 z-30 origin-top-left truncate text-[24px] leading-[1.2] font-extrabold text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] will-change-transform"
+            className="pointer-events-none fixed top-0 left-0 z-30 origin-top-left truncate text-[24px] leading-[1.2] font-extrabold text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)] will-change-transform"
           >
             {venue.name}
           </h1>
