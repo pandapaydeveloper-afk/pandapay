@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { VENUE_SOCIAL_LABELS, sanitizeHttpUrl } from "@/modules/venues/contracts";
@@ -38,10 +38,12 @@ export function VenueLogoAvatar({
   logoUrl,
   venueName,
   size = "md",
+  className = "",
 }: {
   logoUrl: string | null;
   venueName: string;
   size?: "sm" | "md" | "lg";
+  className?: string;
 }) {
   const sizeClass =
     size === "sm"
@@ -56,14 +58,14 @@ export function VenueLogoAvatar({
       <img
         src={logoUrl}
         alt={`Logo de ${venueName}`}
-        className={`${sizeClass} shrink-0 border border-white/25 bg-[#0B0A10]/80 object-cover shadow-[0_0_20px_rgba(124,58,237,0.35)]`}
+        className={`${sizeClass} shrink-0 border border-white/25 bg-[#0B0A10]/80 object-cover shadow-[0_0_20px_rgba(124,58,237,0.35)] ${className}`}
       />
     );
   }
 
   return (
     <div
-      className={`${sizeClass} flex shrink-0 items-center justify-center border border-[#FF6B2B]/40 bg-gradient-to-br from-[#FF6B2B]/30 to-[#7C3AED]/40 text-xs font-extrabold text-white shadow-[0_0_18px_rgba(124,58,237,0.3)]`}
+      className={`${sizeClass} flex shrink-0 items-center justify-center border border-[#FF6B2B]/40 bg-gradient-to-br from-[#FF6B2B]/30 to-[#7C3AED]/40 text-xs font-extrabold text-white shadow-[0_0_18px_rgba(124,58,237,0.3)] ${className}`}
       aria-label={`Logo de ${venueName}`}
     >
       {venueName.slice(0, 2).toUpperCase()}
@@ -71,29 +73,16 @@ export function VenueLogoAvatar({
   );
 }
 
-export function VenueBrandChip({
-  logoUrl,
-  venueName,
-  sectionLabel,
-}: {
-  logoUrl: string | null;
-  venueName: string;
-  sectionLabel: string;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <VenueLogoAvatar logoUrl={logoUrl} venueName={venueName} size="sm" />
-        <div className="min-w-0">
-          <p className="truncate text-xs font-bold text-white">{venueName}</p>
-          <p className="truncate text-[11px] text-zinc-400">{sectionLabel}</p>
-        </div>
-      </div>
-      <span className="shrink-0 rounded-full border border-[#A855F7]/30 bg-[#7C3AED]/20 px-2.5 py-0.5 text-[10px] font-semibold text-violet-200">
-        Oficial
-      </span>
-    </div>
-  );
+function lerp(start: number, end: number, t: number): number {
+  return start + (end - start) * t;
+}
+
+interface FloatingBrandMetrics {
+  heroLeft: number;
+  heroTop: number;
+  heroWidth: number;
+  viewportWidth: number;
+  progress: number;
 }
 
 export function VenueProfileBanner({
@@ -101,6 +90,10 @@ export function VenueProfileBanner({
 }: {
   venue: PublicVenueProfile;
 }) {
+  const heroRef = useRef<HTMLDivElement | null>(null);
+  const [brandMetrics, setBrandMetrics] = useState<FloatingBrandMetrics | null>(
+    null,
+  );
   const [activeSlide, setActiveSlide] = useState(0);
   const [carouselPaused, setCarouselPaused] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -113,6 +106,40 @@ export function VenueProfileBanner({
     30,
   );
   const schedules = venue.schedules ?? [];
+
+  useEffect(() => {
+    let rafId = 0;
+
+    const measure = () => {
+      rafId = 0;
+      const el = heroRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const scrollY = window.scrollY || window.pageYOffset || 0;
+      const progress = Math.min(1, Math.max(0, scrollY / 140));
+      setBrandMetrics({
+        heroLeft: rect.left,
+        heroTop: rect.top,
+        heroWidth: rect.width,
+        viewportWidth: window.innerWidth,
+        progress,
+      });
+    };
+
+    const onScrollOrResize = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(measure);
+    };
+
+    measure();
+    window.addEventListener("scroll", onScrollOrResize, { passive: true });
+    window.addEventListener("resize", onScrollOrResize, { passive: true });
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", onScrollOrResize);
+      window.removeEventListener("resize", onScrollOrResize);
+    };
+  }, []);
 
   useEffect(() => {
     if (
@@ -140,75 +167,171 @@ export function VenueProfileBanner({
     })
     .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
+  const progress = brandMetrics?.progress ?? 0;
+  const pillOpacity = progress > 0.2 ? (progress - 0.2) / 0.8 : 0;
+
+  // Geometría interpolada de la única instancia de logo + nombre
+  const logoSize = brandMetrics ? lerp(60, 36, progress) : 60;
+  const logoLeft = brandMetrics
+    ? lerp(brandMetrics.heroLeft + 16, brandMetrics.viewportWidth / 2 - 18, progress)
+    : 0;
+  const logoTop = brandMetrics
+    ? lerp(brandMetrics.heroTop + 20, 14, progress)
+    : 0;
+
+  const nameLeft = brandMetrics
+    ? lerp(brandMetrics.heroLeft + 90, brandMetrics.viewportWidth / 2, progress)
+    : 0;
+  const nameTop = brandMetrics
+    ? lerp(brandMetrics.heroTop + 34, 53, progress)
+    : 0;
+  const nameShiftX = lerp(0, -50, progress);
+  const nameFontSize = lerp(24, 13, progress);
+  const nameMaxWidth = brandMetrics
+    ? lerp(Math.max(160, brandMetrics.heroWidth - 110), 210, progress)
+    : 240;
+
   return (
     <div className="space-y-4">
-      {/* Hero con portada y logo destacado */}
+      {/* Hero con foto de portada como marca de agua y detalles en pie izquierdo */}
       <GlassCard className="overflow-hidden p-0">
-        <div className="relative h-48 w-full bg-gradient-to-tr from-[#12101B] via-[#7C3AED]/30 to-[#FF6B2B]/30 sm:h-56">
+        <div
+          ref={heroRef}
+          className="relative h-48 w-full bg-gradient-to-tr from-[#12101B] via-[#7C3AED]/25 to-[#FF6B2B]/25 sm:h-56"
+        >
           {venue.cover_url && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={venue.cover_url}
-              alt={venue.name}
-              className="h-full w-full object-cover opacity-85"
+              alt=""
+              className="h-full w-full object-cover opacity-55 brightness-90 contrast-105"
             />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0B0A10] via-[#0B0A10]/45 to-transparent" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B0A10]/95 via-[#0B0A10]/45 to-[#0B0A10]/25" />
 
-          <div className="absolute right-4 bottom-4 left-4 flex items-end gap-3.5">
-            <VenueLogoAvatar
-              logoUrl={venue.logo_url}
-              venueName={venue.name}
-              size="lg"
-            />
-            <div className="min-w-0 flex-1">
-              <h1 className="truncate text-2xl font-extrabold text-white sm:text-3xl">
+          {/* Fallback SSR previo a hidratación (se reemplaza por la única capa fija medida en 0px) */}
+          {!brandMetrics && (
+            <div className="absolute top-5 right-4 left-4 flex items-center gap-3.5">
+              <VenueLogoAvatar
+                logoUrl={venue.logo_url}
+                venueName={venue.name}
+                className="!h-[60px] !w-[60px] !rounded-2xl"
+              />
+              <h1 className="truncate text-2xl font-extrabold text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
                 {venue.name}
               </h1>
-              <p className="truncate text-xs text-zinc-300">
-                {[venue.city, venue.address].filter(Boolean).join(" • ") ||
-                  "Perfil oficial en PandaPay"}
-              </p>
-              {(gallery.length > 0 || videoUrl || schedules.length > 0) && (
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {schedules.length > 0 && (
-                    <StatusBadge
-                      label={
-                        venue.isOpenNow ? "Abierto ahora" : "Fuera de horario"
-                      }
-                      tone={venue.isOpenNow ? "success" : "neutral"}
-                    />
-                  )}
-                  {gallery.length > 0 && (
-                    <span className="glass-pill rounded-full px-2.5 py-0.5 text-[10px] font-semibold text-zinc-200">
-                      {gallery.length} foto{gallery.length === 1 ? "" : "s"}
-                    </span>
-                  )}
-                  {videoUrl && (
-                    <span className="glass-pill rounded-full px-2.5 py-0.5 text-[10px] font-semibold text-[#FF8A3D]">
-                      Video presentación
-                    </span>
-                  )}
-                </div>
-              )}
             </div>
+          )}
+
+          {/* Ubicación e insignias al pie izquierdo del hero */}
+          <div
+            className="absolute right-4 bottom-3.5 left-4 transition-opacity duration-150"
+            style={{ opacity: Math.max(0, 1 - progress * 1.5) }}
+          >
+            <p className="truncate text-xs text-zinc-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">
+              {[venue.city, venue.address].filter(Boolean).join(" • ") ||
+                "Perfil oficial en PandaPay"}
+            </p>
+            {(gallery.length > 0 || videoUrl || schedules.length > 0) && (
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {schedules.length > 0 && (
+                  <StatusBadge
+                    label={
+                      venue.isOpenNow ? "Abierto ahora" : "Fuera de horario"
+                    }
+                    tone={venue.isOpenNow ? "success" : "neutral"}
+                  />
+                )}
+                {gallery.length > 0 && (
+                  <span className="glass-pill rounded-full px-2.5 py-0.5 text-[10px] font-semibold text-zinc-200">
+                    {gallery.length} foto{gallery.length === 1 ? "" : "s"}
+                  </span>
+                )}
+                {videoUrl && (
+                  <span className="glass-pill rounded-full px-2.5 py-0.5 text-[10px] font-semibold text-[#FF8A3D]">
+                    Video presentación
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </GlassCard>
 
-      {/* Descripción completa, horarios fijos y redes sociales */}
+      {/* Única instancia animada de Logo + Nombre: inicia a la izquierda sobre la foto y flota al centro superior al scrollear */}
+      {brandMetrics && (
+        <>
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+            aria-label={`Subir al inicio de ${venue.name}`}
+            className={`fixed top-2 left-1/2 z-30 flex h-[66px] min-w-[144px] max-w-[248px] items-end justify-center rounded-2xl border border-white/15 bg-[#0B0A10]/85 px-5 pb-2 shadow-[0_12px_36px_rgba(0,0,0,0.7)] backdrop-blur-xl ${
+              pillOpacity > 0.35
+                ? "cursor-pointer pointer-events-auto"
+                : "pointer-events-none"
+            }`}
+            style={{
+              opacity: pillOpacity,
+              transform: `translate3d(-50%, 0, 0) scale(${lerp(0.9, 1, progress)})`,
+            }}
+          >
+            <span
+              aria-hidden="true"
+              className="invisible block max-w-[210px] truncate text-[13px] font-extrabold leading-tight"
+            >
+              {venue.name}
+            </span>
+          </button>
+
+          {/* Logo animado único */}
+          <div
+            className="pointer-events-none fixed z-30 overflow-hidden border border-white/30 bg-[#0B0A10]/85 shadow-[0_4px_22px_rgba(124,58,237,0.45)]"
+            style={{
+              left: `${logoLeft}px`,
+              top: `${logoTop}px`,
+              width: `${logoSize}px`,
+              height: `${logoSize}px`,
+              borderRadius: `${lerp(16, 11, progress)}px`,
+            }}
+          >
+            {venue.logo_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={venue.logo_url}
+                alt={`Logo de ${venue.name}`}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#FF6B2B]/40 to-[#7C3AED]/50 text-xs font-extrabold text-white">
+                {venue.name.slice(0, 2).toUpperCase()}
+              </div>
+            )}
+          </div>
+
+          {/* Nombre único: a la derecha del logo al inicio y justo debajo centrado al scrollear */}
+          <h1
+            className="pointer-events-none fixed z-30 truncate font-extrabold text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]"
+            style={{
+              left: `${nameLeft}px`,
+              top: `${nameTop}px`,
+              maxWidth: `${nameMaxWidth}px`,
+              fontSize: `${nameFontSize}px`,
+              lineHeight: 1.2,
+              textAlign: progress > 0.5 ? "center" : "left",
+              transform: `translate3d(${nameShiftX}%, 0, 0)`,
+            }}
+          >
+            {venue.name}
+          </h1>
+        </>
+      )}
+
+      {/* Descripción completa, horarios fijos y redes sociales (sin repetir logo ni nombre) */}
       {(venue.description || socialEntries.length > 0 || schedules.length > 0) && (
         <GlassCard accent="violet" className="space-y-3">
-          <div className="flex items-center gap-2.5">
-            <VenueLogoAvatar
-              logoUrl={venue.logo_url}
-              venueName={venue.name}
-              size="sm"
-            />
-            <h2 className="text-sm font-bold text-white">
-              Sobre {venue.name}
-            </h2>
-          </div>
+          <h2 className="text-xs font-bold uppercase tracking-wide text-zinc-300">
+            Sobre el local
+          </h2>
 
           {venue.description && (
             <p className="whitespace-pre-line text-sm leading-relaxed text-zinc-200">
@@ -256,14 +379,12 @@ export function VenueProfileBanner({
         </GlassCard>
       )}
 
-      {/* Carrusel dinámico de fotos + video de presentación */}
+      {/* Carrusel dinámico de fotos + video de presentación (sin repetir logo ni nombre) */}
       {(videoUrl || gallery.length > 0) && (
         <GlassCard className="space-y-3">
-          <VenueBrandChip
-            logoUrl={venue.logo_url}
-            venueName={venue.name}
-            sectionLabel="Galería multimedia del local"
-          />
+          <h2 className="text-xs font-bold uppercase tracking-wide text-zinc-300">
+            Galería multimedia
+          </h2>
 
           {videoUrl && (
             <div className="relative overflow-hidden rounded-2xl border border-white/15 bg-black">
@@ -275,14 +396,6 @@ export function VenueProfileBanner({
                 poster={venue.cover_url ?? undefined}
                 className="max-h-72 w-full object-cover"
               />
-              {venue.logo_url && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={venue.logo_url}
-                  alt={venue.name}
-                  className="pointer-events-none absolute top-3 right-3 h-8 w-8 rounded-lg border border-white/30 bg-black/60 object-cover opacity-90"
-                />
-              )}
             </div>
           )}
 
@@ -297,12 +410,12 @@ export function VenueProfileBanner({
                   type="button"
                   onClick={() => setLightboxIndex(currentSlide)}
                   className="block w-full cursor-pointer"
-                  aria-label={`Ampliar foto ${currentSlide + 1} de ${venue.name}`}
+                  aria-label={`Ampliar foto ${currentSlide + 1}`}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={gallery[currentSlide]}
-                    alt={`${venue.name} foto ${currentSlide + 1}`}
+                    alt={`Foto ${currentSlide + 1}`}
                     className="h-56 w-full object-cover transition duration-500 sm:h-64"
                   />
                 </button>
@@ -358,7 +471,7 @@ export function VenueProfileBanner({
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={photoUrl}
-                        alt={`${venue.name} miniatura ${idx + 1}`}
+                        alt={`Miniatura ${idx + 1}`}
                         className="h-full w-full object-cover"
                       />
                     </button>
@@ -381,16 +494,9 @@ export function VenueProfileBanner({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2 px-1">
-              <div className="flex items-center gap-2">
-                <VenueLogoAvatar
-                  logoUrl={venue.logo_url}
-                  venueName={venue.name}
-                  size="sm"
-                />
-                <span className="text-xs font-semibold text-white">
-                  {venue.name} • {lightboxIndex + 1}/{gallery.length}
-                </span>
-              </div>
+              <span className="text-xs font-semibold text-white">
+                Foto {lightboxIndex + 1} de {gallery.length}
+              </span>
               <button
                 type="button"
                 onClick={() => setLightboxIndex(null)}
@@ -404,17 +510,9 @@ export function VenueProfileBanner({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={gallery[lightboxIndex]}
-                alt={`${venue.name} foto ampliada ${lightboxIndex + 1}`}
+                alt={`Foto ampliada ${lightboxIndex + 1}`}
                 className="max-h-[75vh] w-full object-contain"
               />
-              {venue.logo_url && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={venue.logo_url}
-                  alt=""
-                  className="pointer-events-none absolute right-3 bottom-3 h-9 w-9 rounded-lg border border-white/30 bg-black/65 object-cover"
-                />
-              )}
             </div>
 
             {gallery.length > 1 && (

@@ -8,7 +8,6 @@ import {
   QrPassItemList,
 } from "@/components/client/QrPassListAndModal";
 import {
-  VenueBrandChip,
   VenueProfileBanner,
   type PublicVenueProfile,
 } from "@/components/client/VenueProfileBanner";
@@ -294,16 +293,11 @@ export function VenueDetailClient({
 
       {activeTab === "tickets" ? (
         <div className="space-y-4">
-          <VenueBrandChip
-            logoUrl={venue.logo_url}
-            venueName={venue.name}
-            sectionLabel="Entradas y pases"
-          />
           {venueTicketPasses.length > 0 && (
             <GlassCard accent="violet" className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-extrabold text-white">
-                  Tus entradas en {venue.name}
+                  Tus entradas
                 </h2>
                 <StatusBadge
                   label={`${venueTicketPasses.filter((p) => p.status === "active").length} disp.`}
@@ -434,7 +428,7 @@ export function VenueDetailClient({
             <GlassCard accent="orange" className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-extrabold text-white">
-                  Tus consumiciones en {venue.name}
+                  Tus consumiciones
                 </h2>
                 <StatusBadge
                   label={`${venueConsumptionPasses.filter((p) => p.status === "active" || p.status === "preparing").length} disp.`}
@@ -447,12 +441,6 @@ export function VenueDetailClient({
               />
             </GlassCard>
           )}
-
-          <VenueBrandChip
-            logoUrl={venue.logo_url}
-            venueName={venue.name}
-            sectionLabel="Barra y consumiciones"
-          />
 
           {categories.length > 0 && (
             <div className="flex gap-2 overflow-x-auto pb-1">

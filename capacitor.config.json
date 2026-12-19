@@ -3,17 +3,18 @@
   "appName": "PandaPay",
   "webDir": "capacitor-web",
   "server": {
+    "url": "https://pandapay-peach.vercel.app",
     "androidScheme": "https",
     "iosScheme": "https"
   },
   "plugins": {
     "SplashScreen": {
-      "backgroundColor": "#0B0A10",
+      "backgroundColor": "#0B0A1D",
       "launchShowDuration": 1200
     },
     "StatusBar": {
       "style": "DARK",
-      "backgroundColor": "#0B0A10"
+      "backgroundColor": "#0B0A1D"
     }
   }
 }
