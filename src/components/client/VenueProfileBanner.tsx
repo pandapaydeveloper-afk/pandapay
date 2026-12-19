@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { VenueSocialLinksFooter } from "@/components/client/VenueSocialLinksFooter";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { sanitizeHttpUrl } from "@/modules/venues/contracts";
@@ -500,6 +501,9 @@ export function VenueProfileBanner({
           )}
         </GlassCard>
       )}
+
+      {/* Redes sociales con sus logos al pie del perfil (justo antes de Entradas y Consumiciones) */}
+      <VenueSocialLinksFooter socialLinks={venue.social_links} />
 
       {/* Lightbox pantalla completa */}
       {lightboxIndex !== null && gallery[lightboxIndex] && (

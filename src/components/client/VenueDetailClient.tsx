@@ -11,7 +11,6 @@ import {
   VenueProfileBanner,
   type PublicVenueProfile,
 } from "@/components/client/VenueProfileBanner";
-import { VenueSocialLinksFooter } from "@/components/client/VenueSocialLinksFooter";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatTimeArs } from "@/lib/date/format";
@@ -591,9 +590,6 @@ export function VenueDetailClient({
           )}
         </div>
       )}
-
-      {/* Redes sociales al pie de todo el perfil del boliche */}
-      <VenueSocialLinksFooter socialLinks={venue.social_links} />
 
       {/* Barra flotante de carrito */}
       {totalCount > 0 && (
