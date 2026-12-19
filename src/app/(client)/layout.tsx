@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { PandaLogo } from "@/components/brand/PandaLogo";
+import { AccountDrawer } from "@/components/client/AccountDrawer";
 import { isClientProfileComplete } from "@/modules/auth/contracts";
 import { getAuthenticatedActor } from "@/modules/auth/server";
 import { getAvailableQrCount } from "@/modules/qr/wallet";
@@ -47,12 +48,24 @@ export default async function ClientLayout({
               </span>
             )}
           </Link>
-          <Link
-            href="/login"
-            className="glass-pill rounded-xl px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/10"
-          >
-            {actor ? "Mi cuenta" : "Ingresar"}
-          </Link>
+          {actor ? (
+            <AccountDrawer
+              user={{
+                fullName: actor.profile.full_name ?? "",
+                age: actor.profile.age ?? null,
+                dni: actor.profile.dni ?? "",
+                email: actor.profile.email ?? null,
+                phone: actor.profile.phone ?? null,
+              }}
+            />
+          ) : (
+            <Link
+              href="/login"
+              className="glass-pill rounded-xl px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/10"
+            >
+              Ingresar
+            </Link>
+          )}
         </div>
       </header>
 
