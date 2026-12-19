@@ -186,27 +186,36 @@ export async function createMercadoPagoPreference(params: {
   accessToken: string;
   orderId: string;
   venueName: string;
-  items: { title: string; quantity: number; unitPricePesos: number }[];
+  items: {
+    title: string;
+    quantity: number;
+    unitPricePesos: number;
+    pictureUrl?: string;
+  }[];
   marketplaceFeePesos?: number;
   appUrl: string;
   backUrlsBaseUrl?: string;
 }): Promise<{ id: string; initPoint: string; sandboxInitPoint: string }> {
-  const backBase = (params.backUrlsBaseUrl || params.appUrl).replace(/\/+$/, "");
+  const cleanAppUrl = params.appUrl.replace(/\/+$/, "");
+  const backBase = (params.backUrlsBaseUrl || cleanAppUrl).replace(/\/+$/, "");
+  const defaultBrandLogo = `${cleanAppUrl}/brand/logo-app-icon.png`;
+
   const body: Record<string, unknown> = {
     items: params.items.map((item) => ({
-      title: item.title,
+      title: `${item.title} — ${params.venueName}`,
       quantity: item.quantity,
       currency_id: "ARS",
       unit_price: item.unitPricePesos,
+      picture_url: item.pictureUrl || defaultBrandLogo,
     })),
     external_reference: params.orderId,
-    notification_url: `${params.appUrl.replace(/\/+$/, "")}/api/webhooks/mercadopago`,
+    notification_url: `${cleanAppUrl}/api/webhooks/mercadopago`,
     back_urls: {
       success: `${backBase}/checkout/resultado?status=success&orderId=${params.orderId}`,
       pending: `${backBase}/checkout/resultado?status=pending&orderId=${params.orderId}`,
       failure: `${backBase}/checkout/resultado?status=failure&orderId=${params.orderId}`,
     },
-    statement_descriptor: `PANDAPAY ${params.venueName}`.slice(0, 22),
+    statement_descriptor: "PANDAPAY",
   };
 
   if (backBase.startsWith("https://")) {

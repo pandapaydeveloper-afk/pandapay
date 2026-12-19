@@ -151,6 +151,8 @@ describe("Etapa 4 — Tokens QR determinísticos, firma MP y conciliación dual"
         notification_url: string;
         back_urls: { success: string };
         auto_return?: string;
+        statement_descriptor?: string;
+        items?: { title: string; picture_url?: string }[];
       };
 
       expect(payload.notification_url).toBe(
@@ -160,6 +162,10 @@ describe("Etapa 4 — Tokens QR determinísticos, firma MP y conciliación dual"
         "http://localhost:3000/checkout/resultado?status=success&orderId=ord-999",
       );
       expect(payload.auto_return).toBeUndefined();
+      expect(payload.statement_descriptor).toBe("PANDAPAY");
+      expect(payload.items?.[0]?.picture_url).toBe(
+        "https://tunnel.ngrok-free.dev/brand/logo-app-icon.png",
+      );
     } finally {
       fetchSpy.mockRestore();
     }
