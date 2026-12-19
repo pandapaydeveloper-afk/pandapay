@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { VENUE_SOCIAL_LABELS, sanitizeHttpUrl } from "@/modules/venues/contracts";
+import { sanitizeHttpUrl } from "@/modules/venues/contracts";
 import { WEEKDAY_LABELS_ES, formatTimeShort } from "@/modules/venues/schedules";
 import type { VenueSocialLinks } from "@/types/domain";
 
@@ -247,15 +247,6 @@ export function VenueProfileBanner({
 
   const currentSlide = gallery.length > 0 ? activeSlide % gallery.length : 0;
 
-  const socialEntries = (
-    Object.keys(VENUE_SOCIAL_LABELS) as Array<keyof VenueSocialLinks>
-  )
-    .map((key) => {
-      const safe = sanitizeHttpUrl(venue.social_links?.[key]);
-      return safe ? { key, label: VENUE_SOCIAL_LABELS[key], href: safe } : null;
-    })
-    .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
-
   return (
     <div className="space-y-4">
       {/* Hero con foto de portada como marca de agua y detalles en pie izquierdo */}
@@ -370,8 +361,8 @@ export function VenueProfileBanner({
         </>
       )}
 
-      {/* Descripción completa, horarios fijos y redes sociales (sin repetir logo ni nombre) */}
-      {(venue.description || socialEntries.length > 0 || schedules.length > 0) && (
+      {/* Descripción completa y horarios fijos (sin repetir logo ni nombre) */}
+      {(venue.description || schedules.length > 0) && (
         <GlassCard accent="violet" className="space-y-3">
           <h2 className="text-xs font-bold uppercase tracking-wide text-zinc-300">
             Sobre el local
@@ -401,23 +392,6 @@ export function VenueProfileBanner({
                   </span>
                 ))}
               </div>
-            </div>
-          )}
-
-          {socialEntries.length > 0 && (
-            <div className="flex flex-wrap gap-2 pt-1">
-              {socialEntries.map((item) => (
-                <a
-                  key={item.key}
-                  href={item.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="glass-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-white transition hover:border-[#FF6B2B]/60 hover:bg-[#FF6B2B]/15"
-                >
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#FF8A3D]" />
-                  {item.label}
-                </a>
-              ))}
             </div>
           )}
         </GlassCard>
