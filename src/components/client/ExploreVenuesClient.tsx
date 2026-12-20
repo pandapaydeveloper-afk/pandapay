@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { VenuesMapView } from "@/components/client/VenuesMapView";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -112,7 +112,14 @@ export function ExploreVenuesClient({
     };
   }, []);
 
+  const didInitialMountRef = useRef(false);
+
   useEffect(() => {
+    if (!didInitialMountRef.current) {
+      didInitialMountRef.current = true;
+      return;
+    }
+
     const timer = setTimeout(() => {
       void fetchVenues({
         q: search,

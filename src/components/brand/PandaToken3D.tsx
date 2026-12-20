@@ -335,8 +335,7 @@ export function PandaToken3D({
           style={{
             backfaceVisibility: "hidden",
             transform: "translateZ(1px)",
-            filter:
-              "drop-shadow(0 12px 18px rgba(0,0,0,0.75)) drop-shadow(0 24px 36px rgba(0,0,0,0.85)) drop-shadow(0 0 24px rgba(255,107,43,0.40))",
+            filter: "drop-shadow(0 16px 24px rgba(0,0,0,0.72))",
           }}
         >
           <div className="relative h-full w-full">
@@ -367,8 +366,7 @@ export function PandaToken3D({
           style={{
             backfaceVisibility: "hidden",
             transform: "translateZ(-16px) rotateY(180deg)",
-            filter:
-              "drop-shadow(0 16px 26px rgba(0,0,0,0.88)) drop-shadow(0 0 28px rgba(168,85,247,0.45))",
+            filter: "drop-shadow(0 16px 24px rgba(0,0,0,0.78))",
           }}
         >
           <div

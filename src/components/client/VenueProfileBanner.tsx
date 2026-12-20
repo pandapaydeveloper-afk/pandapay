@@ -261,6 +261,8 @@ export function VenueProfileBanner({
             <img
               src={venue.cover_url}
               alt=""
+              fetchPriority="high"
+              decoding="async"
               className="h-full w-full object-cover opacity-55 brightness-90 contrast-105"
             />
           )}
@@ -343,6 +345,8 @@ export function VenueProfileBanner({
               <img
                 src={venue.logo_url}
                 alt={`Logo de ${venue.name}`}
+                fetchPriority="high"
+                decoding="async"
                 className="h-full w-full object-cover"
               />
             ) : (
@@ -411,7 +415,7 @@ export function VenueProfileBanner({
                 src={videoUrl}
                 controls
                 playsInline
-                preload="metadata"
+                preload="none"
                 poster={venue.cover_url ?? undefined}
                 className="max-h-72 w-full object-cover"
               />
@@ -435,6 +439,8 @@ export function VenueProfileBanner({
                   <img
                     src={gallery[currentSlide]}
                     alt={`Foto ${currentSlide + 1}`}
+                    loading={currentSlide === 0 ? "eager" : "lazy"}
+                    decoding="async"
                     className="h-56 w-full object-cover transition duration-500 sm:h-64"
                   />
                 </button>
@@ -491,6 +497,8 @@ export function VenueProfileBanner({
                       <img
                         src={photoUrl}
                         alt={`Miniatura ${idx + 1}`}
+                        loading="lazy"
+                        decoding="async"
                         className="h-full w-full object-cover"
                       />
                     </button>

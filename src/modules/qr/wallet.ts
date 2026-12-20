@@ -1,5 +1,6 @@
 import "server-only";
 import QRCode from "qrcode";
+import { cache } from "react";
 import { deriveDeterministicQrToken } from "@/lib/security/qr-token";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
@@ -30,19 +31,21 @@ export interface WalletQrPassItem {
 /**
  * Devuelve la cantidad total de QRs disponibles o en preparación del usuario.
  */
-export async function getAvailableQrCount(buyerId: string): Promise<number> {
-  const admin = createSupabaseAdminClient();
-  const { count, error } = await admin
-    .from("qr_passes")
-    .select("id", { count: "exact", head: true })
-    .eq("buyer_id", buyerId)
-    .in("status", ["active", "preparing"]);
+export const getAvailableQrCount = cache(
+  async (buyerId: string): Promise<number> => {
+    const admin = createSupabaseAdminClient();
+    const { count, error } = await admin
+      .from("qr_passes")
+      .select("id", { count: "exact", head: true })
+      .eq("buyer_id", buyerId)
+      .in("status", ["active", "preparing"]);
 
-  if (error || typeof count !== "number") {
-    return 0;
-  }
-  return count;
-}
+    if (error || typeof count !== "number") {
+      return 0;
+    }
+    return count;
+  },
+);
 
 /**
  * Construye la billetera de QR individuales de un comprador con imágenes del producto/boliche

@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import {
   getActiveVenueMembership,
   hasVenuePermission,
@@ -26,46 +27,55 @@ export interface AuthenticatedActor {
 
 /**
  * Resuelve el usuario autenticado actual, su perfil, sus membresías activas
- * y los permisos granulares otorgados por cada boliche.
+ * y los permisos granulares otorgados por cada boliche (cacheado por request).
  */
-export async function getAuthenticatedActor(): Promise<AuthenticatedActor | null> {
-  const supabase = await createSupabaseServerClient();
-  if (!supabase) return null;
+export const getAuthenticatedActor = cache(
+  async (): Promise<AuthenticatedActor | null> => {
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) return null;
 
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-  if (authError || !user) return null;
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+    if (authError || !user) return null;
 
-  const admin = createSupabaseAdminClient();
+    const admin = createSupabaseAdminClient();
 
-  const { data: profile, error: profileError } = await admin
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .single<Profile>();
+    const [
+      { data: profile, error: profileError },
+      { data: membershipsData },
+    ] = await Promise.all([
+      admin.from("profiles").select("*").eq("id", user.id).single<Profile>(),
+      admin
+        .from("venue_memberships")
+        .select("*")
+        .eq("profile_id", user.id)
+        .eq("status", "active"),
+    ]);
 
-  if (profileError || !profile || !profile.is_active) {
-    return null;
-  }
+    if (profileError || !profile || !profile.is_active) {
+      return null;
+    }
 
-  const { data: membershipsData } = await admin
-    .from("venue_memberships")
-    .select("*")
-    .eq("profile_id", profile.id)
-    .eq("status", "active");
+    const memberships = (membershipsData ?? []) as VenueMembership[];
+    const membershipIds = memberships.map((m) => m.id);
+    const venueIds = Array.from(new Set(memberships.map((m) => m.venue_id)));
 
-  const memberships = (membershipsData ?? []) as VenueMembership[];
-  const membershipIds = memberships.map((m) => m.id);
-  const venueIds = Array.from(new Set(memberships.map((m) => m.venue_id)));
+    const permissionsByMembershipId: Record<string, PermissionKey[]> = {};
+    const venuesById: Record<string, Venue> = {};
 
-  const permissionsByMembershipId: Record<string, PermissionKey[]> = {};
-  if (membershipIds.length > 0) {
-    const { data: permsData } = await admin
-      .from("membership_permissions")
-      .select("membership_id, permission_key")
-      .in("membership_id", membershipIds);
+    const [{ data: permsData }, { data: venuesData }] = await Promise.all([
+      membershipIds.length > 0
+        ? admin
+            .from("membership_permissions")
+            .select("membership_id, permission_key")
+            .in("membership_id", membershipIds)
+        : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
+      venueIds.length > 0
+        ? admin.from("venues").select("*").in("id", venueIds)
+        : Promise.resolve({ data: [] as Venue[] }),
+    ]);
 
     for (const row of permsData ?? []) {
       const mId = row.membership_id as string;
@@ -73,37 +83,29 @@ export async function getAuthenticatedActor(): Promise<AuthenticatedActor | null
       permissionsByMembershipId[mId] ??= [];
       permissionsByMembershipId[mId].push(key);
     }
-  }
-
-  const venuesById: Record<string, Venue> = {};
-  if (venueIds.length > 0) {
-    const { data: venuesData } = await admin
-      .from("venues")
-      .select("*")
-      .in("id", venueIds);
 
     for (const v of (venuesData ?? []) as Venue[]) {
       venuesById[v.id] = v;
     }
-  }
 
-  // Filtra membresías de boliches suspendidos para roles operativos/admin del boliche
-  const activeVenueMemberships = memberships.filter(
-    (m) => venuesById[m.venue_id]?.status === "active",
-  );
+    // Filtra membresías de boliches suspendidos para roles operativos/admin del boliche
+    const activeVenueMemberships = memberships.filter(
+      (m) => venuesById[m.venue_id]?.status === "active",
+    );
 
-  return {
-    profile,
-    venuesById,
-    security: {
-      profileId: profile.id,
-      globalRole: profile.global_role,
-      isActive: profile.is_active,
-      memberships: activeVenueMemberships,
-      permissionsByMembershipId,
-    },
-  };
-}
+    return {
+      profile,
+      venuesById,
+      security: {
+        profileId: profile.id,
+        globalRole: profile.global_role,
+        isActive: profile.is_active,
+        memberships: activeVenueMemberships,
+        permissionsByMembershipId,
+      },
+    };
+  },
+);
 
 /**
  * Exige una sesión autenticada válida (para flujo cliente/general).

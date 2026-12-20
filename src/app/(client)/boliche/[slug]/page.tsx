@@ -37,6 +37,8 @@ export default async function VenuePublicDetailPage({
     );
   }
 
+  const actorPromise = getAuthenticatedActor();
+
   const fullSelect =
     "id, name, city, address, description, logo_url, cover_url, gallery_urls, promo_video_url, social_links, carousel_autoplay, carousel_interval_seconds, sync_sales_with_schedule, status";
   const midSelect =
@@ -104,6 +106,7 @@ export default async function VenuePublicDetailPage({
     { data: productsData },
     presalesRes,
     schedulesRes,
+    initialVenuePasses,
   ] = await Promise.all([
     supabase
       .from("events")
@@ -150,6 +153,12 @@ export default async function VenuePublicDetailPage({
       .eq("is_active", true)
       .order("day_of_week", { ascending: true })
       .order("open_time", { ascending: true }),
+    actorPromise.then(
+      (actor): Promise<WalletQrPassItem[]> =>
+        actor
+          ? getBuyerQrWalletItems(actor.profile.id, { venueId })
+          : Promise.resolve([]),
+    ),
   ]);
 
   let ticketTypesData = ticketTypesRes.data as Array<Record<string, unknown>> | null;
@@ -295,14 +304,6 @@ export default async function VenuePublicDetailPage({
       isActive: true,
     })),
   );
-
-  const actor = await getAuthenticatedActor();
-  let initialVenuePasses: WalletQrPassItem[] = [];
-  if (actor) {
-    initialVenuePasses = await getBuyerQrWalletItems(actor.profile.id, {
-      venueId,
-    });
-  }
 
   return (
     <VenueDetailClient
