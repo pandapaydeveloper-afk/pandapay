@@ -33,3 +33,15 @@ export function AppleLogo() {
     </svg>
   );
 }
+
+export function FacebookLogo() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 shrink-0">
+      <circle cx="12" cy="12" r="10" fill="#1877F2" />
+      <path
+        fill="#FFFFFF"
+        d="M13.5 19v-6.2h2.1l.32-2.4H13.5V8.86c0-.7.2-1.18 1.2-1.18h1.28V5.53c-.22-.03-.98-.1-1.87-.1-1.85 0-3.11 1.13-3.11 3.2v1.77H8.9v2.4H11V19h2.5z"
+      />
+    </svg>
+  );
+}

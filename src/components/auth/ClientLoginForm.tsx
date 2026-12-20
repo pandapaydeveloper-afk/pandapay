@@ -3,22 +3,40 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AppleLogo, GoogleLogo } from "@/components/auth/OAuthLogos";
+import {
+  AppleLogo,
+  FacebookLogo,
+  GoogleLogo,
+} from "@/components/auth/OAuthLogos";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { validateClientIdentityProfile } from "@/modules/auth/contracts";
+import {
+  startOAuthSignIn,
+  type OAuthProviderId,
+} from "@/modules/auth/oauth";
 
 type AuthFlowMode = "login" | "signup";
 type AuthMethodTab = "email" | "phone";
 type LoginEmailVariant = "password" | "magic";
 
+const CALLBACK_ERROR_LABELS: Record<string, string> = {
+  missing_code: "No se recibió el código de autorización del proveedor.",
+  auth_callback_failed:
+    "No pudimos validar tu sesión con el proveedor. Probá nuevamente.",
+  supabase_not_configured:
+    "Supabase Auth no está configurado en este entorno.",
+};
+
 export function ClientLoginForm({
   nextPath,
   initialMode = "login",
+  initialError,
 }: {
   nextPath: string;
   initialMode?: AuthFlowMode;
+  initialError?: string | null;
 }) {
   const router = useRouter();
   const [flowMode, setFlowMode] = useState<AuthFlowMode>(initialMode);
@@ -37,7 +55,12 @@ export function ClientLoginForm({
   const [otpSent, setOtpSent] = useState(false);
 
   const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(
+    initialError
+      ? (CALLBACK_ERROR_LABELS[initialError] ??
+          "No se pudo completar el inicio de sesión.")
+      : null,
+  );
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
   function safeNext(): string {
@@ -47,23 +70,20 @@ export function ClientLoginForm({
     return nextPath;
   }
 
-  async function handleOAuth(provider: "google" | "apple") {
+  async function handleOAuth(provider: OAuthProviderId) {
     setErrorMsg(null);
     setInfoMsg(null);
     setLoading(true);
     try {
-      const supabase = createSupabaseBrowserClient();
-      const callbackUrl = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext())}`;
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider,
-        options: { redirectTo: callbackUrl },
-      });
-      if (error) setErrorMsg(error.message);
+      const result = await startOAuthSignIn(provider, safeNext());
+      if (!result.ok) {
+        setErrorMsg(result.error);
+        setLoading(false);
+      }
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Error de autenticación.",
       );
-    } finally {
       setLoading(false);
     }
   }
@@ -256,26 +276,40 @@ export function ClientLoginForm({
           </p>
         </div>
 
-        {/* Botones OAuth con logos de Google y Apple */}
-        <div className="grid grid-cols-2 gap-3">
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => handleOAuth("google")}
-            className="glass-pill inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10 disabled:opacity-60"
-          >
-            <GoogleLogo />
-            <span>Google</span>
-          </button>
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => handleOAuth("apple")}
-            className="glass-pill inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10 disabled:opacity-60"
-          >
-            <AppleLogo />
-            <span>Apple</span>
-          </button>
+        {/* Botones OAuth con logos de Google, Apple y Facebook */}
+        <div className="space-y-2">
+          <p className="text-center text-xs text-zinc-300">
+            o también podés registrarte con
+          </p>
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => handleOAuth("google")}
+              className="glass-pill inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 py-2.5 text-xs font-semibold text-white transition hover:bg-white/10 disabled:opacity-60"
+            >
+              <GoogleLogo />
+              <span>Google</span>
+            </button>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => handleOAuth("apple")}
+              className="glass-pill inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 py-2.5 text-xs font-semibold text-white transition hover:bg-white/10 disabled:opacity-60"
+            >
+              <AppleLogo />
+              <span>Apple</span>
+            </button>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => handleOAuth("facebook")}
+              className="glass-pill inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 py-2.5 text-xs font-semibold text-white transition hover:bg-white/10 disabled:opacity-60"
+            >
+              <FacebookLogo />
+              <span>Facebook</span>
+            </button>
+          </div>
         </div>
 
         {/* Selector Correo vs Teléfono */}

@@ -11,7 +11,7 @@ import { getAuthenticatedActor } from "@/modules/auth/server";
 export default async function ClientLoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; mode?: string }>;
+  searchParams: Promise<{ next?: string; mode?: string; error?: string }>;
 }) {
   const params = await searchParams;
   const rawNext = params.next;
@@ -20,6 +20,7 @@ export default async function ClientLoginPage({
       ? rawNext
       : "/explorar";
   const initialMode = params.mode === "signup" ? "signup" : "login";
+  const initialError = params.error ?? null;
 
   const actor = await getAuthenticatedActor();
   if (actor) {
@@ -77,7 +78,11 @@ export default async function ClientLoginPage({
             </div>
           </GlassCard>
         ) : (
-          <ClientLoginForm nextPath={nextPath} initialMode={initialMode} />
+          <ClientLoginForm
+            nextPath={nextPath}
+            initialMode={initialMode}
+            initialError={initialError}
+          />
         )}
       </section>
 

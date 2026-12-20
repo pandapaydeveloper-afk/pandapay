@@ -23,6 +23,16 @@ describe("Pantalla principal exclusiva para clientes", () => {
     expect(homeSource).toContain("DynamicNightBackdrop");
     expect(homeSource).toContain("StaffOrVenueModal");
     expect(homeSource).toContain("redirectIfAuthenticatedFromLanding");
+
+    const oauthSource = readFileSync(
+      path.resolve(process.cwd(), "src/components/auth/QuickOAuthButtons.tsx"),
+      "utf8",
+    );
+    expect(oauthSource).toContain("o también podés registrarte con");
+    expect(oauthSource).toContain("Google");
+    expect(oauthSource).toContain("Apple");
+    expect(oauthSource).toContain("Facebook");
+    expect(oauthSource).toContain("startOAuthSignIn");
   });
 
   it("unifica el acceso de staff (/staff/login) y boliches (contacto@paypanda.online) en ¿Sos staff o boliche?", () => {
