@@ -29,6 +29,16 @@ interface WindowWithBarcodeDetector extends Window {
   BarcodeDetector?: new (opts: { formats: string[] }) => BarcodeDetectorLike;
 }
 
+interface ExtendedMediaTrackCapabilities extends MediaTrackCapabilities {
+  zoom?: { min: number; max: number; step?: number };
+  focusMode?: string[];
+}
+
+interface ExtendedMediaTrackConstraintSet extends MediaTrackConstraintSet {
+  zoom?: number;
+  focusMode?: string;
+}
+
 export function StaffQrScanner({
   mode,
   venueName,
@@ -38,6 +48,7 @@ export function StaffQrScanner({
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const validatingRef = useRef(false);
   const lastScannedRef = useRef<{ token: string; at: number }>({
     token: "",
     at: 0,
@@ -51,6 +62,10 @@ export function StaffQrScanner({
   const [pendingDrinks, setPendingDrinks] = useState<BarPendingDrinkItem[]>([]);
   const [manualToken, setManualToken] = useState("");
   const [approvedCount, setApprovedCount] = useState(0);
+
+  useEffect(() => {
+    validatingRef.current = validating;
+  }, [validating]);
 
   const loadPendingBarDrinks = useCallback(async () => {
     if (mode !== "bar") return;
@@ -86,6 +101,7 @@ export function StaffQrScanner({
       }
       lastScannedRef.current = { token: clean, at: now };
 
+      validatingRef.current = true;
       setValidating(true);
       try {
         const res = await fetch("/api/qr/validate", {
@@ -112,11 +128,17 @@ export function StaffQrScanner({
           message: "Sin conexión para validar el QR contra el servidor.",
         });
       } finally {
+        validatingRef.current = false;
         setValidating(false);
       }
     },
     [mode, loadPendingBarDrinks],
   );
+
+  const validateTokenRef = useRef(validateToken);
+  useEffect(() => {
+    validateTokenRef.current = validateToken;
+  }, [validateToken]);
 
   async function confirmBarDelivery(qrPassId: string) {
     setConfirmingId(qrPassId);
@@ -191,15 +213,52 @@ export function StaffQrScanner({
     let stopped = false;
     let stream: MediaStream | null = null;
     let rafId = 0;
+    let lastDecodeAt = 0;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
 
     async function startCamera() {
       setCameraError(null);
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "environment" },
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
           audio: false,
         });
-        if (stopped || !videoRef.current) return;
+        if (stopped || !videoRef.current) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+
+        // Fija zoom 1x y enfoque continuo estable para evitar saltos/zoom al enfocar el QR
+        const [videoTrack] = stream.getVideoTracks();
+        if (videoTrack && typeof videoTrack.getCapabilities === "function") {
+          try {
+            const caps =
+              videoTrack.getCapabilities() as ExtendedMediaTrackCapabilities;
+            const advanced: ExtendedMediaTrackConstraintSet = {};
+            if (caps.zoom) {
+              advanced.zoom = Math.min(
+                Math.max(1, caps.zoom.min),
+                caps.zoom.max,
+              );
+            }
+            if (caps.focusMode?.includes("continuous")) {
+              advanced.focusMode = "continuous";
+            }
+            if (Object.keys(advanced).length > 0) {
+              await videoTrack.applyConstraints({
+                advanced: [advanced as MediaTrackConstraintSet],
+              });
+            }
+          } catch {
+            // Algunos dispositivos restringen constraints avanzados
+          }
+        }
+
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
 
@@ -208,32 +267,48 @@ export function StaffQrScanner({
           ? new win.BarcodeDetector({ formats: ["qr_code"] })
           : null;
 
-        const tick = async () => {
+        const tick = async (now: number) => {
           if (stopped || !videoRef.current) return;
           const video = videoRef.current;
 
-          if (video.readyState >= 2 && !validating) {
+          if (
+            video.readyState >= 2 &&
+            !validatingRef.current &&
+            now - lastDecodeAt >= 85
+          ) {
+            lastDecodeAt = now;
             if (nativeDetector) {
               try {
                 const codes = await nativeDetector.detect(video);
                 const raw = codes[0]?.rawValue;
                 if (raw) {
-                  void validateToken(raw);
+                  void validateTokenRef.current(raw);
                 }
               } catch {
                 // Fallback silencioso
               }
             } else if (canvasRef.current && video.videoWidth > 0) {
               const canvas = canvasRef.current;
-              canvas.width = video.videoWidth;
-              canvas.height = video.videoHeight;
+              const targetWidth = Math.min(video.videoWidth, 960);
+              const scale = targetWidth / video.videoWidth;
+              canvas.width = targetWidth;
+              canvas.height = Math.round(video.videoHeight * scale);
               const ctx = canvas.getContext("2d", { willReadFrequently: true });
               if (ctx) {
                 ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-                const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                const decoded = jsQR(imgData.data, imgData.width, imgData.height);
+                const imgData = ctx.getImageData(
+                  0,
+                  0,
+                  canvas.width,
+                  canvas.height,
+                );
+                const decoded = jsQR(
+                  imgData.data,
+                  imgData.width,
+                  imgData.height,
+                );
                 if (decoded?.data) {
-                  void validateToken(decoded.data);
+                  void validateTokenRef.current(decoded.data);
                 }
               }
             }
@@ -256,11 +331,12 @@ export function StaffQrScanner({
     return () => {
       stopped = true;
       cancelAnimationFrame(rafId);
+      document.body.style.overflow = prevBodyOverflow;
       if (stream) {
         stream.getTracks().forEach((t) => t.stop());
       }
     };
-  }, [cameraActive, validateToken, validating]);
+  }, [cameraActive]);
 
   const accentColor = mode === "door" ? "violet" : "orange";
   const activePreparingId =
@@ -269,177 +345,219 @@ export function StaffQrScanner({
     (d) => d.qrPassId !== activePreparingId,
   );
 
-  return (
-    <div className="space-y-4">
-      <GlassCard accent={accentColor} className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <StatusBadge
-            label={mode === "door" ? "Solo Entradas" : "Solo Consumiciones"}
-            tone={accentColor}
-          />
-          <span className="font-mono text-xs text-zinc-300">
-            {approvedCount}{" "}
-            {mode === "door" ? "ingresos validados" : "entregas en turno"}
-          </span>
-        </div>
-
-        {/* Visor de cámara nocturno */}
-        <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl border border-white/15 bg-black/60">
-          {cameraActive ? (
-            <>
-              <video
-                ref={videoRef}
-                playsInline
-                muted
-                className="h-full w-full object-cover"
-              />
-              {/* Marco de escaneo */}
-              <div
-                aria-hidden="true"
-                className={`pointer-events-none absolute h-52 w-52 rounded-3xl border-2 ${
-                  mode === "door"
-                    ? "border-[#A855F7] shadow-[0_0_30px_rgba(168,85,247,0.45)]"
-                    : "border-[#FF8A3D] shadow-[0_0_30px_rgba(255,107,43,0.45)]"
-                }`}
-              />
-            </>
-          ) : (
-            <div className="space-y-3 p-6 text-center">
-              <p className="text-sm font-semibold text-white">
-                Escáner de {mode === "door" ? "Puerta" : "Barra"} — {venueName}
-              </p>
-              <button
-                type="button"
-                onClick={() => setCameraActive(true)}
-                className="btn-pandapay-primary cursor-pointer rounded-xl px-5 py-3 text-sm font-bold text-white"
-              >
-                Activar cámara QR
-              </button>
-            </div>
-          )}
-          <canvas ref={canvasRef} className="hidden" />
-        </div>
-
-        {cameraActive && (
-          <button
-            type="button"
-            onClick={() => setCameraActive(false)}
-            className="glass-pill w-full cursor-pointer rounded-xl py-2 text-xs font-semibold text-zinc-300"
-          >
-            Pausar cámara
-          </button>
-        )}
-
-        {cameraError && (
-          <p className="text-xs text-rose-300">{cameraError}</p>
-        )}
-      </GlassCard>
-
-      {/* Resultado visual inmediato de validación */}
-      {result && (
-        <GlassCard
-          accent={
+  const resultCard = result ? (
+    <GlassCard
+      accent={
+        !result.approved
+          ? "danger"
+          : result.stage === "preparing"
+            ? "orange"
+            : result.stage === "active"
+              ? "violet"
+              : "emerald"
+      }
+      role="status"
+      className="space-y-3 bg-[#0B0A10]/90 backdrop-blur-xl"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <StatusBadge
+          label={
+            !result.approved
+              ? "RECHAZADO"
+              : result.stage === "preparing"
+                ? "PREPARANDO • LIBERACIÓN PENDIENTE"
+                : result.stage === "active"
+                  ? "ENTREGA CANCELADA • QR ACTIVO"
+                  : "APROBADO"
+          }
+          tone={
             !result.approved
               ? "danger"
               : result.stage === "preparing"
-                ? "orange"
+                ? "warning"
                 : result.stage === "active"
                   ? "violet"
-                  : "emerald"
+                  : "success"
           }
-          role="status"
-          className="space-y-3"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <StatusBadge
-              label={
-                !result.approved
-                  ? "RECHAZADO"
-                  : result.stage === "preparing"
-                    ? "PREPARANDO • LIBERACIÓN PENDIENTE"
-                    : result.stage === "active"
-                      ? "ENTREGA CANCELADA • QR ACTIVO"
-                      : "APROBADO"
-              }
-              tone={
-                !result.approved
-                  ? "danger"
-                  : result.stage === "preparing"
-                    ? "warning"
-                    : result.stage === "active"
-                      ? "violet"
-                      : "success"
-              }
-            />
-            {result.pickup_pin && (
-              <span className="rounded-xl border border-[#FF8A3D]/50 bg-[#FF6B2B]/20 px-3 py-1 font-mono text-lg font-black tracking-[0.25em] text-[#FF8A3D]">
-                PIN {result.pickup_pin}
-              </span>
-            )}
+        />
+        <div className="flex items-center gap-2">
+          {result.pickup_pin && (
+            <span className="rounded-xl border border-[#FF8A3D]/50 bg-[#FF6B2B]/20 px-3 py-1 font-mono text-lg font-black tracking-[0.25em] text-[#FF8A3D]">
+              PIN {result.pickup_pin}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setResult(null)}
+            className="glass-pill cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-semibold text-zinc-300 hover:text-white"
+          >
+            Limpiar
+          </button>
+        </div>
+      </div>
+
+      <h2 className="text-base font-extrabold text-white">{result.message}</h2>
+
+      {result.customer_name && (
+        <p className="text-sm font-medium text-zinc-200">
+          Cliente:{" "}
+          <strong className="text-white">{result.customer_name}</strong>
+        </p>
+      )}
+
+      {result.label && (
+        <p className="text-sm font-semibold text-zinc-100">{result.label}</p>
+      )}
+
+      {result.stage === "preparing" && result.qr_pass_id && (
+        <div className="flex flex-col gap-2 pt-1 sm:flex-row">
+          <button
+            type="button"
+            disabled={confirmingId === result.qr_pass_id}
+            onClick={() => void confirmBarDelivery(result.qr_pass_id!)}
+            className="btn-pandapay-primary flex-1 cursor-pointer rounded-xl px-4 py-3 text-sm font-extrabold text-white disabled:opacity-60"
+          >
+            {confirmingId === result.qr_pass_id
+              ? "Confirmando..."
+              : "Confirmar entrega"}
+          </button>
+          <button
+            type="button"
+            disabled={confirmingId === result.qr_pass_id}
+            onClick={() => void cancelBarDelivery(result.qr_pass_id!)}
+            className="glass-pill cursor-pointer rounded-xl border border-rose-400/40 px-4 py-3 text-sm font-bold text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-60"
+          >
+            Cancelar entrega
+          </button>
+        </div>
+      )}
+
+      {result.event_date && (
+        <p className="text-xs text-zinc-300">
+          Fecha: {result.event_date}
+          {result.entry_window ? ` • Horario ${result.entry_window}` : ""}
+        </p>
+      )}
+      {result.used_at && !result.approved && (
+        <p className="text-xs text-rose-200">
+          Ya validado el {new Date(result.used_at).toLocaleString("es-AR")}
+        </p>
+      )}
+      {result.validated_at && result.approved && (
+        <p className="text-xs text-emerald-200">
+          Marcado como utilizado •{" "}
+          {new Date(result.validated_at).toLocaleTimeString("es-AR", {
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+          })}
+        </p>
+      )}
+    </GlassCard>
+  ) : null;
+
+  return (
+    <div className="space-y-4">
+      {/* Modo cámara en pantalla completa sin recorte ni re-zoom */}
+      {cameraActive ? (
+        <div className="fixed inset-0 z-50 flex h-[100dvh] w-screen flex-col justify-between overflow-hidden bg-black">
+          <video
+            ref={videoRef}
+            playsInline
+            muted
+            autoPlay
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+          <canvas ref={canvasRef} className="hidden" />
+
+          {/* Barra superior flotante */}
+          <div className="relative z-10 flex items-center justify-between gap-2 bg-gradient-to-b from-black/80 via-black/45 to-transparent px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-6">
+            <div className="space-y-0.5">
+              <StatusBadge
+                label={mode === "door" ? "Puerta • Solo Entradas" : "Barra • Solo Tragos"}
+                tone={accentColor}
+              />
+              <p className="text-xs font-semibold text-zinc-200">
+                {venueName} •{" "}
+                <span className="font-mono text-white">
+                  {approvedCount} {mode === "door" ? "ingresos" : "entregas"}
+                </span>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCameraActive(false)}
+              className="glass-pill cursor-pointer rounded-xl border border-white/25 bg-black/60 px-4 py-2 text-xs font-bold text-white backdrop-blur-md hover:bg-black/80"
+            >
+              Cerrar cámara
+            </button>
           </div>
 
-          <h2 className="text-base font-extrabold text-white">
-            {result.message}
-          </h2>
+          {/* Marco central de enfoque */}
+          <div className="pointer-events-none relative z-10 flex flex-1 items-center justify-center px-6">
+            <div
+              className={`h-64 w-64 rounded-3xl border-2 sm:h-72 sm:w-72 ${
+                mode === "door"
+                  ? "border-[#A855F7] shadow-[0_0_40px_rgba(168,85,247,0.45)]"
+                  : "border-[#FF8A3D] shadow-[0_0_40px_rgba(255,107,43,0.45)]"
+              }`}
+            />
+          </div>
 
-          {result.customer_name && (
-            <p className="text-sm font-medium text-zinc-200">
-              Cliente:{" "}
-              <strong className="text-white">{result.customer_name}</strong>
+          {/* HUD inferior flotante con estado o resultado inmediato */}
+          <div className="relative z-10 max-h-[48dvh] overflow-y-auto bg-gradient-to-t from-black/85 via-black/50 to-transparent px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            {validating && (
+              <div className="mb-2 text-center">
+                <span className="glass-pill inline-block rounded-full px-4 py-1.5 text-xs font-bold text-white">
+                  Validando QR...
+                </span>
+              </div>
+            )}
+            {resultCard ?? (
+              <p className="text-center text-xs font-medium text-zinc-300">
+                Apuntá el QR dentro del recuadro (zoom fijo 1x)
+              </p>
+            )}
+          </div>
+        </div>
+      ) : (
+        <GlassCard accent={accentColor} className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <StatusBadge
+              label={mode === "door" ? "Solo Entradas" : "Solo Consumiciones"}
+              tone={accentColor}
+            />
+            <span className="font-mono text-xs text-zinc-300">
+              {approvedCount}{" "}
+              {mode === "door" ? "ingresos validados" : "entregas en turno"}
+            </span>
+          </div>
+
+          <div className="flex flex-col items-center justify-center space-y-3 rounded-2xl border border-white/15 bg-black/50 p-6 text-center">
+            <p className="text-sm font-semibold text-white">
+              Escáner de {mode === "door" ? "Puerta" : "Barra"} — {venueName}
             </p>
-          )}
-
-          {result.label && (
-            <p className="text-sm font-semibold text-zinc-100">{result.label}</p>
-          )}
-
-          {result.stage === "preparing" && result.qr_pass_id && (
-            <div className="flex flex-col gap-2 pt-1 sm:flex-row">
-              <button
-                type="button"
-                disabled={confirmingId === result.qr_pass_id}
-                onClick={() => void confirmBarDelivery(result.qr_pass_id!)}
-                className="btn-pandapay-primary flex-1 cursor-pointer rounded-xl px-4 py-3 text-sm font-extrabold text-white disabled:opacity-60"
-              >
-                {confirmingId === result.qr_pass_id
-                  ? "Confirmando..."
-                  : "Confirmar entrega"}
-              </button>
-              <button
-                type="button"
-                disabled={confirmingId === result.qr_pass_id}
-                onClick={() => void cancelBarDelivery(result.qr_pass_id!)}
-                className="glass-pill cursor-pointer rounded-xl border border-rose-400/40 px-4 py-3 text-sm font-bold text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-60"
-              >
-                Cancelar entrega
-              </button>
-            </div>
-          )}
-
-          {result.event_date && (
             <p className="text-xs text-zinc-300">
-              Fecha: {result.event_date}
-              {result.entry_window ? ` • Horario ${result.entry_window}` : ""}
+              Se abre en pantalla completa con enfoque continuo sin saltos de
+              zoom.
             </p>
-          )}
-          {result.used_at && !result.approved && (
-            <p className="text-xs text-rose-200">
-              Ya validado el{" "}
-              {new Date(result.used_at).toLocaleString("es-AR")}
-            </p>
-          )}
-          {result.validated_at && result.approved && (
-            <p className="text-xs text-emerald-200">
-              Marcado como utilizado •{" "}
-              {new Date(result.validated_at).toLocaleTimeString("es-AR", {
-                hour: "2-digit",
-                minute: "2-digit",
-                second: "2-digit",
-              })}
-            </p>
+            <button
+              type="button"
+              onClick={() => setCameraActive(true)}
+              className="btn-pandapay-primary cursor-pointer rounded-xl px-5 py-3 text-sm font-bold text-white"
+            >
+              Activar cámara QR (pantalla completa)
+            </button>
+          </div>
+
+          {cameraError && (
+            <p className="text-xs text-rose-300">{cameraError}</p>
           )}
         </GlassCard>
       )}
+
+      {/* Resultado visible cuando la cámara está pausada */}
+      {!cameraActive && resultCard}
 
       {/* Otros tragos en preparación (sin duplicar el botón Confirmar entrega) */}
       {mode === "bar" && otherPendingDrinks.length > 0 && (
@@ -505,7 +623,7 @@ export function StaffQrScanner({
           value={manualToken}
           onChange={(e) => setManualToken(e.target.value)}
           placeholder="Pegar código QR manual (pp1....)"
-          className="flex-1 rounded-xl border border-white/15 bg-black/40 px-3 py-2 font-mono text-xs text-white"
+          className="flex-1 rounded-xl border border-white/15 bg-black/40 px-3 py-2 font-mono text-base text-white sm:text-sm"
         />
         <button
           type="submit"

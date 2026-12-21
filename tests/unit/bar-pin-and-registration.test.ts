@@ -218,6 +218,9 @@ describe("Registro obligatorio (Nombre, Edad, DNI), PIN barra y Panda Bartender"
     expect(scannerSource.match(/"Confirmar entrega"/g)?.length).toBe(1);
     expect(scannerSource).toContain("Cancelar entrega");
     expect(scannerSource).toContain("/api/qr/cancel-delivery");
+    expect(scannerSource).toContain("h-[100dvh] w-screen");
+    expect(scannerSource).toContain("focusMode");
+    expect(scannerSource).toContain("}, [cameraActive]);");
 
     const pendingApi = readFileSync(
       path.resolve(process.cwd(), "src/app/api/qr/bar-pending/route.ts"),
