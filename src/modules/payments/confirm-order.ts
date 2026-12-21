@@ -43,15 +43,14 @@ async function resolveVenueMpAccessToken(
   return defaultToken || null;
 }
 
-/**
- * Confirma una orden aprobada por Mercado Pago y emite exactamente 1 QR individual por unidad,
- * de forma transaccional e idempotente (compartida por webhook y retorno directo del cliente).
- */
-export async function confirmOrderWithMercadoPagoPayment(params: {
+async function buildAndEmitQrsForOrder(params: {
   orderId: string;
-  venueId: string;
-  paymentMode: PaymentMode;
-  payment: MercadoPagoPaymentResource;
+  mpPaymentId: string;
+  mpFeeCents: number;
+  mpChargesCents: number;
+  platformFeeCents: number;
+  netVenueCents: number;
+  rawSnapshot: Record<string, unknown>;
 }): Promise<{
   ok: boolean;
   alreadyPaid?: boolean;
@@ -59,26 +58,6 @@ export async function confirmOrderWithMercadoPagoPayment(params: {
   error?: string;
 }> {
   const admin = createSupabaseAdminClient();
-  let payment = params.payment;
-
-  // En Split, intentar obtener el detalle con el token OAuth del boliche si está vinculado
-  if (params.paymentMode === "split") {
-    const venueToken = await resolveVenueMpAccessToken(
-      params.venueId,
-      "split",
-    );
-    const defaultToken = process.env.MP_ACCESS_TOKEN ?? "";
-    if (venueToken && venueToken !== defaultToken) {
-      try {
-        payment = await fetchMercadoPagoPayment(String(payment.id), venueToken);
-      } catch {
-        // Conservar pago verificado previamente
-      }
-    }
-  }
-
-  const reconciled = reconcileMercadoPagoPayment(params.paymentMode, payment);
-
   const { data: orderItems, error: itemsErr } = await admin
     .from("order_items")
     .select("id, quantity_purchased")
@@ -117,12 +96,12 @@ export async function confirmOrderWithMercadoPagoPayment(params: {
     "confirm_order_payment_and_emit_qrs",
     {
       p_order_id: params.orderId,
-      p_mp_payment_id: String(payment.id),
-      p_mp_fee_cents: reconciled.mpFeeCents,
-      p_mp_charges_cents: reconciled.mpChargesCents,
-      p_platform_fee_cents: reconciled.platformFeeCents,
-      p_net_venue_cents: reconciled.netToVenueCents,
-      p_mp_raw_snapshot: reconciled.rawSnapshot,
+      p_mp_payment_id: params.mpPaymentId,
+      p_mp_fee_cents: params.mpFeeCents,
+      p_mp_charges_cents: params.mpChargesCents,
+      p_platform_fee_cents: params.platformFeeCents,
+      p_net_venue_cents: params.netVenueCents,
+      p_mp_raw_snapshot: params.rawSnapshot,
       p_qr_rows: qrRows,
     },
   );
@@ -141,6 +120,94 @@ export async function confirmOrderWithMercadoPagoPayment(params: {
     alreadyPaid: Boolean(resObj?.already_paid),
     qrCount: resObj?.qr_count ?? qrRows.length,
   };
+}
+
+/**
+ * Confirma una orden sin costo ($0 / FREE o cortesía de administrador) emitiendo los QRs individuales.
+ */
+export async function confirmZeroCostOrder(params: {
+  orderId: string;
+  paymentReferenceId: string;
+  rawSnapshot: Record<string, unknown>;
+}): Promise<{
+  ok: boolean;
+  alreadyPaid?: boolean;
+  qrCount?: number;
+  error?: string;
+}> {
+  const admin = createSupabaseAdminClient();
+  const { data: order, error } = await admin
+    .from("orders")
+    .select("id, gross_amount_cents")
+    .eq("id", params.orderId)
+    .maybeSingle();
+
+  if (error || !order) {
+    return { ok: false, error: "Orden sin costo no encontrada." };
+  }
+
+  if (Number(order.gross_amount_cents) !== 0) {
+    return {
+      ok: false,
+      error: "Solo órdenes con importe $0 pueden confirmarse sin Mercado Pago.",
+    };
+  }
+
+  return buildAndEmitQrsForOrder({
+    orderId: params.orderId,
+    mpPaymentId: params.paymentReferenceId,
+    mpFeeCents: 0,
+    mpChargesCents: 0,
+    platformFeeCents: 0,
+    netVenueCents: 0,
+    rawSnapshot: params.rawSnapshot,
+  });
+}
+
+/**
+ * Confirma una orden aprobada por Mercado Pago y emite exactamente 1 QR individual por unidad,
+ * de forma transaccional e idempotente (compartida por webhook y retorno directo del cliente).
+ */
+export async function confirmOrderWithMercadoPagoPayment(params: {
+  orderId: string;
+  venueId: string;
+  paymentMode: PaymentMode;
+  payment: MercadoPagoPaymentResource;
+}): Promise<{
+  ok: boolean;
+  alreadyPaid?: boolean;
+  qrCount?: number;
+  error?: string;
+}> {
+  let payment = params.payment;
+
+  // En Split, intentar obtener el detalle con el token OAuth del boliche si está vinculado
+  if (params.paymentMode === "split") {
+    const venueToken = await resolveVenueMpAccessToken(
+      params.venueId,
+      "split",
+    );
+    const defaultToken = process.env.MP_ACCESS_TOKEN ?? "";
+    if (venueToken && venueToken !== defaultToken) {
+      try {
+        payment = await fetchMercadoPagoPayment(String(payment.id), venueToken);
+      } catch {
+        // Conservar pago verificado previamente
+      }
+    }
+  }
+
+  const reconciled = reconcileMercadoPagoPayment(params.paymentMode, payment);
+
+  return buildAndEmitQrsForOrder({
+    orderId: params.orderId,
+    mpPaymentId: String(payment.id),
+    mpFeeCents: reconciled.mpFeeCents,
+    mpChargesCents: reconciled.mpChargesCents,
+    platformFeeCents: reconciled.platformFeeCents,
+    netVenueCents: reconciled.netToVenueCents,
+    rawSnapshot: reconciled.rawSnapshot,
+  });
 }
 
 /**

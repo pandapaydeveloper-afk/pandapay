@@ -182,6 +182,8 @@ export function VenueDetailClient({
       const data = (await res.json()) as {
         initPoint?: string;
         sandboxInitPoint?: string;
+        isFreeOrder?: boolean;
+        redirectUrl?: string;
         error?: string;
       };
 
@@ -193,6 +195,11 @@ export function VenueDetailClient({
 
       if (!res.ok) {
         setCheckoutError(data.error ?? "No se pudo iniciar el pago.");
+        return;
+      }
+
+      if (data.isFreeOrder && data.redirectUrl) {
+        window.location.href = data.redirectUrl;
         return;
       }
 
@@ -389,9 +396,11 @@ export function VenueDetailClient({
                         {tt.activeBatch && (
                           <div className="flex items-center gap-3">
                             <span className="font-mono text-sm font-bold text-white">
-                              {formatMoneyArsFromCents(
-                                tt.activeBatch.price_cents,
-                              )}
+                              {tt.activeBatch.price_cents === 0
+                                ? "FREE"
+                                : formatMoneyArsFromCents(
+                                    tt.activeBatch.price_cents,
+                                  )}
                             </span>
                             <button
                               type="button"
@@ -540,7 +549,9 @@ export function VenueDetailClient({
                           </span>
                         )}
                         <p className="font-mono text-sm font-semibold text-[#FF8A3D]">
-                          {formatMoneyArsFromCents(finalPriceCents)}
+                          {finalPriceCents === 0
+                            ? "FREE"
+                            : formatMoneyArsFromCents(finalPriceCents)}
                         </p>
                         {presale?.remaining_units !== null &&
                           presale?.remaining_units !== undefined && (
@@ -744,8 +755,12 @@ export function VenueDetailClient({
               className="btn-pandapay-primary w-full cursor-pointer rounded-xl px-4 py-3 text-sm font-bold text-white transition hover:opacity-95 disabled:opacity-60"
             >
               {checkoutBusy
-                ? "Preparando pago en Mercado Pago..."
-                : "Pagar con Mercado Pago"}
+                ? totalCents === 0
+                  ? "Emitiendo pases FREE..."
+                  : "Preparando pago en Mercado Pago..."
+                : totalCents === 0
+                  ? "Confirmar pases FREE"
+                  : "Pagar con Mercado Pago"}
             </button>
           </GlassCard>
         </div>

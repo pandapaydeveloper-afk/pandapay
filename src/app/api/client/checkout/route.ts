@@ -4,6 +4,7 @@ import { getPublicEnv } from "@/lib/env";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { isClientProfileComplete } from "@/modules/auth/contracts";
 import { getAuthenticatedActor } from "@/modules/auth/server";
+import { confirmZeroCostOrder } from "@/modules/payments/confirm-order";
 import {
   createMercadoPagoPreference,
   decryptMpOAuthPayload,
@@ -116,6 +117,37 @@ export async function POST(request: NextRequest) {
     payment_mode_snapshot: "split" | "centralized";
   };
 
+  const { appUrl } = getPublicEnv();
+  const browserOrigin = resolveBrowserOrigin(request, appUrl);
+
+  // Órdenes con total $0 (FREE): emitir QRs individuales directamente sin Mercado Pago
+  if (created.gross_amount_cents === 0) {
+    const freeConfirmed = await confirmZeroCostOrder({
+      orderId: created.order_id,
+      paymentReferenceId: `free-${created.order_id}`,
+      rawSnapshot: {
+        source: "free_checkout",
+        gross_amount_cents: 0,
+      },
+    });
+
+    if (!freeConfirmed.ok) {
+      return NextResponse.json(
+        { error: freeConfirmed.error ?? "No se pudieron emitir los pases FREE." },
+        { status: 400 },
+      );
+    }
+
+    return NextResponse.json({
+      orderId: created.order_id,
+      grossAmountCents: 0,
+      paymentMode: created.payment_mode_snapshot,
+      isFreeOrder: true,
+      mercadoPagoConfigured: true,
+      redirectUrl: `${browserOrigin}/checkout/resultado?status=approved&orderId=${created.order_id}`,
+    });
+  }
+
   // Cargar detalle de ítems y datos del boliche/modalidad para crear preferencia en Mercado Pago
   const [{ data: venue }, { data: paySettings }, { data: orderItems }] =
     await Promise.all([
@@ -165,8 +197,6 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { appUrl } = getPublicEnv();
-  const browserOrigin = resolveBrowserOrigin(request, appUrl);
   try {
     const preference = await createMercadoPagoPreference({
       accessToken: mpAccessToken,

@@ -132,6 +132,24 @@ export default async function AdminHomePage() {
         <GlassCard accent="orange" className="flex flex-col justify-between gap-3">
           <div className="space-y-1">
             <h2 className="text-base font-bold text-white">
+              Entradas y Tragos FREE
+            </h2>
+            <p className="text-xs text-zinc-300">
+              Otorgá cortesías FREE sin cargo en entradas o consumiciones
+              directamente por email o DNI.
+            </p>
+          </div>
+          <Link
+            href="/admin/cortesias"
+            className="glass-pill inline-flex justify-center rounded-xl px-4 py-2 text-xs font-semibold text-[#FF8A3D] hover:bg-white/10"
+          >
+            Dar pases FREE
+          </Link>
+        </GlassCard>
+
+        <GlassCard accent="orange" className="flex flex-col justify-between gap-3">
+          <div className="space-y-1">
+            <h2 className="text-base font-bold text-white">
               Finanzas y Liquidaciones
             </h2>
             <p className="text-xs text-zinc-300">

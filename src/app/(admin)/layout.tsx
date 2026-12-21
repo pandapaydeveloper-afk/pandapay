@@ -23,6 +23,7 @@ const ADMIN_NAV = [
   { href: "/admin/entradas", label: "Entradas" },
   { href: "/admin/consumiciones", label: "Consumiciones" },
   { href: "/admin/consumiciones/preventa", label: "Preventa Barra" },
+  { href: "/admin/cortesias", label: "Dar Free" },
   { href: "/admin/equipo", label: "Equipo" },
   { href: "/admin/finanzas", label: "Finanzas" },
   { href: "/admin/auditoria", label: "Auditoría" },
