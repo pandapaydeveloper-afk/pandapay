@@ -8,6 +8,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { AuthenticatedActor } from "@/modules/auth/server";
 import {
   buildPandaFallbackReply,
+  extractFirstName,
   PANDAPAY_SUPPORT_EMAIL,
   SUPPORT_ASSISTANT_NAME,
   type AdminContextSnapshot,
@@ -58,7 +59,7 @@ async function fetchClientContextSnapshot(
     : latestVenueRel;
 
   return {
-    firstName: (actor.profile.full_name ?? "").trim().split(/\s+/)[0] || "amigo",
+    firstName: extractFirstName(actor.profile.full_name),
     activeQrCount,
     preparingQrCount,
     latestOrderStatus: (latestOrder?.status as string | undefined) ?? null,
@@ -133,6 +134,7 @@ async function fetchAdminContextSnapshot(
   if (!venue) return null;
 
   return {
+    ownerFirstName: extractFirstName(actor.profile.full_name),
     venueName: venue.name as string,
     venueCode: venue.venue_code as string,
     paymentMode: paySettings?.payment_mode === "split" ? "split" : "centralized",
@@ -144,18 +146,26 @@ async function fetchAdminContextSnapshot(
 
 function buildSystemInstruction(params: {
   audience: SupportAudience;
+  alreadyGreeted: boolean;
   clientCtx?: ClientContextSnapshot;
   adminCtx?: AdminContextSnapshot | null;
 }): string {
+  const personName =
+    params.audience === "admin"
+      ? params.adminCtx?.ownerFirstName
+      : params.clientCtx?.firstName;
+
   const base = `Sos ${SUPPORT_ASSISTANT_NAME}, el asistente oficial de soporte técnico de PandaPay.
 Respondé siempre en español rioplatense claro, amigable, conciso y preciso.
-Preséntate o respondé con la identidad de PANDA cuando corresponda, sin inventar funcionalidades inexistentes.
-Si el usuario necesita intervención manual (reembolsos, reclamos de cobro o incidentes técnicos complejos), indicale escribir a ${PANDAPAY_SUPPORT_EMAIL}.`;
+Nunca digas que sos una inteligencia artificial, bot o asistente de IA; presentate simplemente como ${SUPPORT_ASSISTANT_NAME}, el asistente de PandaPay.
+${personName ? `Dirigite al usuario por su nombre (${personName}) de forma natural.` : ""}
+${params.alreadyGreeted ? "Ya saludaste al comenzar la conversación: NUNCA vuelvas a decir 'Hola', '¡Hola!', 'Buenas' ni vuelvas a presentarte como 'Soy PANDA'. Andá directo a la respuesta." : "Saludá amablemente solo en esta primera respuesta."}
+No inventes funcionalidades inexistentes. Si el usuario necesita intervención manual (reembolsos, reclamos de cobro o incidentes complejos), indicale escribir a ${PANDAPAY_SUPPORT_EMAIL}.`;
 
   if (params.audience === "admin") {
     return `${base}
 
-Estás ayudando a un ADMINISTRADOR / DUEÑO / ENCARGADO dentro del Panel del Boliche.
+Estás ayudando al dueño/administrador${personName ? ` (${personName})` : ""} dentro del Panel del Boliche.
 Contexto actual solo lectura del establecimiento:
 - Boliche: ${params.adminCtx?.venueName ?? "Sin boliche activo"} (código staff: ${params.adminCtx?.venueCode ?? "N/A"})
 - Modalidad de cobro actual: ${params.adminCtx?.paymentMode ?? "centralized"}
@@ -174,9 +184,9 @@ Conocimiento real de PandaPay Admin:
 
   return `${base}
 
-Estás ayudando a un CLIENTE final de PandaPay.
+Estás ayudando a un cliente${personName ? ` (${personName})` : ""} de PandaPay.
 Contexto actual solo lectura de su cuenta:
-- Nombre: ${params.clientCtx?.firstName ?? "Cliente"}
+- Nombre: ${params.clientCtx?.firstName || "Cliente"}
 - QRs activos: ${params.clientCtx?.activeQrCount ?? 0}
 - QRs en preparación en barra: ${params.clientCtx?.preparingQrCount ?? 0}
 - Última orden: ${params.clientCtx?.latestOrderStatus ?? "ninguna"}${params.clientCtx?.latestOrderVenue ? ` en ${params.clientCtx.latestOrderVenue}` : ""}
@@ -188,9 +198,18 @@ Conocimiento real de PandaPay Cliente:
 - En barra, cada consumición trae un PIN de 3 dígitos; al escanearla aparece "Preparando" con Panda Bartender hasta que el bartender confirma la entrega física (o cancela sin anular el QR).`;
 }
 
+function stripRepeatedGreeting(text: string): string {
+  return text
+    .replace(
+      /^(?:¡?\s*hola[^.!?\n]*[.!?]\s*|buenas[^.!?\n]*[.!?]\s*|soy\s+\*{0,2}panda\*{0,2}[^.!?\n]*[.!?]\s*)+/i,
+      "",
+    )
+    .trim();
+}
+
 /**
  * Ejecuta una consulta de soporte técnico con PANDA usando Gemini en servidor
- * y fallback inteligente basado en el estado real de la cuenta/boliche.
+ * y fallback basado en el estado real de la cuenta/boliche.
  */
 export async function askPandaSupportAssistant(params: {
   actor: AuthenticatedActor;
@@ -205,8 +224,13 @@ export async function askPandaSupportAssistant(params: {
     }))
     .filter((m) => m.content.length > 0);
 
+  const alreadyGreeted = cleanMessages.some((m) => m.role === "assistant");
   const lastUserMessage =
     [...cleanMessages].reverse().find((m) => m.role === "user")?.content ?? "";
+
+  const firstUserIdx = cleanMessages.findIndex((m) => m.role === "user");
+  const llmMessages =
+    firstUserIdx >= 0 ? cleanMessages.slice(firstUserIdx) : cleanMessages;
 
   const clientCtx =
     params.audience === "client"
@@ -218,11 +242,12 @@ export async function askPandaSupportAssistant(params: {
       : undefined;
 
   const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
+  if (!apiKey || llmMessages.length === 0) {
     return {
       reply: buildPandaFallbackReply({
         audience: params.audience,
         userMessage: lastUserMessage,
+        alreadyGreeted,
         clientCtx,
         adminCtx,
       }),
@@ -246,13 +271,14 @@ export async function askPandaSupportAssistant(params: {
               {
                 text: buildSystemInstruction({
                   audience: params.audience,
+                  alreadyGreeted,
                   clientCtx,
                   adminCtx,
                 }),
               },
             ],
           },
-          contents: cleanMessages.map((msg) => ({
+          contents: llmMessages.map((msg) => ({
             role: msg.role === "assistant" ? "model" : "user",
             parts: [{ text: msg.content }],
           })),
@@ -271,10 +297,14 @@ export async function askPandaSupportAssistant(params: {
           content?: { parts?: Array<{ text?: string }> };
         }>;
       };
-      const aiText = data.candidates?.[0]?.content?.parts
+      const rawAiText = data.candidates?.[0]?.content?.parts
         ?.map((p) => p.text ?? "")
         .join("")
         .trim();
+
+      const aiText = alreadyGreeted && rawAiText
+        ? stripRepeatedGreeting(rawAiText) || rawAiText
+        : rawAiText;
 
       if (aiText) {
         return { reply: aiText, poweredBy: "gemini" };
@@ -288,6 +318,7 @@ export async function askPandaSupportAssistant(params: {
     reply: buildPandaFallbackReply({
       audience: params.audience,
       userMessage: lastUserMessage,
+      alreadyGreeted,
       clientCtx,
       adminCtx,
     }),

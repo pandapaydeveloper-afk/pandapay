@@ -1,8 +1,35 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { PandaLogo } from "@/components/brand/PandaLogo";
+import Image from "next/image";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+
+/**
+ * Formatea negritas (**texto**) y código (`texto`) en mensajes de PANDA sin HTML crudo.
+ */
+function renderRichAssistantText(text: string): ReactNode[] {
+  const tokens = text.split(/(\*\*[\s\S]+?\*\*|`[^`]+`)/g);
+  return tokens.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={idx} className="font-bold text-white">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <code
+          key={idx}
+          className="rounded bg-white/10 px-1 py-0.5 font-mono text-[11px] text-[#FF8A3D]"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return part;
+  });
+}
 
 export interface SupportUiMessage {
   role: "user" | "assistant";
@@ -22,24 +49,42 @@ const QUICK_PROMPTS: Record<"client" | "admin", string[]> = {
   ],
 };
 
-const INITIAL_GREETING: Record<"client" | "admin", string> = {
-  client:
-    "¡Hola! Soy PANDA, tu asistente de PandaPay. Preguntame por tus entradas, QRs, PIN de barra o pagos con Mercado Pago.",
-  admin:
-    "¡Hola! Soy PANDA, tu asistente del Panel Administrador. Te ayudo con pases FREE, Mercado Pago, tandas VIP, horarios o usuarios de Puerta y Barra.",
-};
+function buildInitialGreeting(params: {
+  audience: "client" | "admin";
+  personName?: string | null;
+  venueName?: string | null;
+}): string {
+  const firstName = (params.personName ?? "").trim().split(/\s+/)[0] ?? "";
+  const hello = firstName ? `¡Hola ${firstName}!` : "¡Hola!";
+
+  if (params.audience === "admin") {
+    const venuePart = params.venueName ? ` de ${params.venueName}` : "";
+    return `${hello} Soy PANDA, tu asistente del panel${venuePart}. Te ayudo con pases FREE, Mercado Pago, tandas VIP, horarios o usuarios de Puerta y Barra.`;
+  }
+
+  return `${hello} Soy PANDA, tu asistente de PandaPay. Preguntame por tus entradas, QRs, PIN de barra o pagos con Mercado Pago.`;
+}
 
 interface SupportAiChatProps {
   audience: "client" | "admin";
+  personName?: string | null;
+  venueName?: string | null;
   compact?: boolean;
 }
 
 export function SupportAiChat({
   audience,
+  personName,
+  venueName,
   compact = false,
 }: SupportAiChatProps) {
+  const initialGreeting = buildInitialGreeting({
+    audience,
+    personName,
+    venueName,
+  });
   const [messages, setMessages] = useState<SupportUiMessage[]>([
-    { role: "assistant", content: INITIAL_GREETING[audience] },
+    { role: "assistant", content: initialGreeting },
   ]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -94,11 +139,19 @@ export function SupportAiChat({
     <div className="flex flex-col space-y-3">
       <div className="flex items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
         <div className="flex items-center gap-2.5">
-          <PandaLogo variant="icon" />
+          <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-[#12101B]">
+            <Image
+              src="/brand/panda-soporte.png"
+              alt="Asistente PANDA"
+              fill
+              sizes="36px"
+              className="object-cover"
+            />
+          </div>
           <div>
             <p className="text-sm font-extrabold text-white">PANDA</p>
             <p className="text-[11px] text-[#FF8A3D]">
-              Soporte técnico con IA •{" "}
+              Asistente •{" "}
               {audience === "admin" ? "Administradores" : "Clientes"}
             </p>
           </div>
@@ -147,7 +200,9 @@ export function SupportAiChat({
                   PANDA
                 </p>
               )}
-              {msg.content}
+              {msg.role === "assistant"
+                ? renderRichAssistantText(msg.content)
+                : msg.content}
             </div>
           </div>
         ))}
@@ -199,9 +254,7 @@ export function SupportAiChat({
         <button
           type="button"
           onClick={() =>
-            setMessages([
-              { role: "assistant", content: INITIAL_GREETING[audience] },
-            ])
+            setMessages([{ role: "assistant", content: initialGreeting }])
           }
           className="cursor-pointer hover:text-white"
         >

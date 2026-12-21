@@ -79,7 +79,14 @@ describe("Pantalla principal exclusiva para clientes", () => {
     );
     expect(landingSource).toContain("https://pandapay-peach.vercel.app");
     expect(landingSource).toContain("contacto@paypanda.online");
+    expect(landingSource).toContain("25 días gratis");
     expect(landingSource).not.toContain("Simulador en vivo");
+
+    const loginFormSource = readFileSync(
+      path.resolve(process.cwd(), "src/components/auth/ClientLoginForm.tsx"),
+      "utf8",
+    );
+    expect(loginFormSource).toContain("StaffOrVenueModal");
 
     const screensSource = readFileSync(
       path.resolve(

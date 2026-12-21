@@ -230,7 +230,7 @@ export function AccountDrawer({ user }: { user: AccountDrawerUser }) {
                       Chateá con PANDA sobre tus QRs y compras
                     </p>
                   </div>
-                  <StatusBadge label="IA" tone="orange" />
+                  <StatusBadge label="Asistente" tone="orange" />
                 </button>
 
                 {/* 4. Contacto por email */}
@@ -430,7 +430,11 @@ export function AccountDrawer({ user }: { user: AccountDrawerUser }) {
                   ← Volver a Mi cuenta
                 </button>
 
-                <SupportAiChat audience="client" compact />
+                <SupportAiChat
+                  audience="client"
+                  personName={user.fullName}
+                  compact
+                />
               </div>
             )}
           </div>

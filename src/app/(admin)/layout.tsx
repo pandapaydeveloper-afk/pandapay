@@ -40,6 +40,7 @@ export default async function AdminLayout({
 
   let switchableVenues: SwitchableVenueItem[] = [];
   let activeSuperadminVenueId = "";
+  let activeVenueName: string | null = null;
 
   if (isSuperadmin) {
     const admin = createSupabaseAdminClient();
@@ -53,10 +54,17 @@ export default async function AdminLayout({
 
     switchableVenues = (venues ?? []) as SwitchableVenueItem[];
     const fromCookie = cookieStore.get(SUPERADMIN_ADMIN_VENUE_COOKIE)?.value;
-    activeSuperadminVenueId =
-      switchableVenues.find((v) => v.id === fromCookie)?.id ??
-      switchableVenues[0]?.id ??
-      "";
+    const activeVenue =
+      switchableVenues.find((v) => v.id === fromCookie) ?? switchableVenues[0];
+    activeSuperadminVenueId = activeVenue?.id ?? "";
+    activeVenueName = activeVenue?.name ?? null;
+  } else if (actor) {
+    const adminMembership = actor.security.memberships.find(
+      (m) => m.role === "owner" || m.role === "manager",
+    );
+    if (adminMembership) {
+      activeVenueName = actor.venuesById[adminMembership.venue_id]?.name ?? null;
+    }
   }
 
   return (
@@ -97,7 +105,10 @@ export default async function AdminLayout({
         </div>
       </header>
       {children}
-      <AdminSupportFloatingButton />
+      <AdminSupportFloatingButton
+        adminName={actor?.profile.full_name ?? null}
+        venueName={activeVenueName}
+      />
     </div>
   );
 }

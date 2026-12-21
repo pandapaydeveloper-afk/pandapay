@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
@@ -8,6 +7,7 @@ import {
   FacebookLogo,
   GoogleLogo,
 } from "@/components/auth/OAuthLogos";
+import { StaffOrVenueModal } from "@/components/client/StaffOrVenueModal";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -531,13 +531,8 @@ export function ClientLoginForm({
         )}
       </GlassCard>
 
-      <div className="text-center">
-        <Link
-          href="/staff/login"
-          className="text-xs text-zinc-400 underline decoration-white/25 underline-offset-4 transition hover:text-[#FF8A3D]"
-        >
-          ¿Sos parte del staff? Ingresá acá
-        </Link>
+      <div className="flex justify-center">
+        <StaffOrVenueModal />
       </div>
     </div>
   );
