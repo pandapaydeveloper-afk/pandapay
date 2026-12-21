@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { deriveDeterministicQrToken } from "@/lib/security/qr-token";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { recordAuditLog } from "@/modules/audit/service";
 import {
   decryptMpOAuthPayload,
   fetchMercadoPagoPayment,
@@ -60,7 +61,7 @@ async function buildAndEmitQrsForOrder(params: {
   const admin = createSupabaseAdminClient();
   const { data: orderItems, error: itemsErr } = await admin
     .from("order_items")
-    .select("id, quantity_purchased")
+    .select("id, snapshot_name, item_type, quantity_purchased")
     .eq("order_id", params.orderId);
 
   if (itemsErr || !orderItems || orderItems.length === 0) {
@@ -114,6 +115,47 @@ async function buildAndEmitQrsForOrder(params: {
     already_paid?: boolean;
     qr_count?: number;
   } | null;
+
+  if (!resObj?.already_paid) {
+    const { data: orderRow } = await admin
+      .from("orders")
+      .select("venue_id, buyer_id, gross_amount_cents")
+      .eq("id", params.orderId)
+      .maybeSingle();
+
+    if (orderRow) {
+      const { data: buyer } = await admin
+        .from("profiles")
+        .select("full_name, email, dni")
+        .eq("id", orderRow.buyer_id as string)
+        .maybeSingle();
+
+      const itemsSummary = (orderItems ?? [])
+        .map(
+          (i) =>
+            `${String(i.quantity_purchased)}x ${String(i.snapshot_name ?? "Pase")}`,
+        )
+        .join(", ");
+
+      await recordAuditLog({
+        venueId: orderRow.venue_id as string,
+        actorProfileId: orderRow.buyer_id as string,
+        actorRole: "buyer",
+        action: "qr_passes_emitted",
+        entityType: "orders",
+        entityId: params.orderId,
+        afterData: {
+          buyer_name: buyer?.full_name ?? "Cliente PandaPay",
+          buyer_email: buyer?.email ?? null,
+          buyer_dni: buyer?.dni ?? null,
+          items_summary: itemsSummary,
+          qr_count: resObj?.qr_count ?? qrRows.length,
+          gross_amount_cents: orderRow.gross_amount_cents,
+          payment_id: params.mpPaymentId,
+        },
+      });
+    }
+  }
 
   return {
     ok: true,

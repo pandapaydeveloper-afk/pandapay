@@ -2,6 +2,7 @@ import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { recordQrConsumptionAudit } from "@/modules/audit/service";
 import { getAuthenticatedActor } from "@/modules/auth/server";
 
 const UUID_REGEX =
@@ -68,6 +69,22 @@ export async function executeBarQrAction(
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  const resObj = data as { approved?: boolean; pickup_pin?: string } | null;
+  if (
+    options.rpcName === "confirm_bar_qr_delivery_atomic" &&
+    resObj?.approved
+  ) {
+    await recordQrConsumptionAudit({
+      qrPassId,
+      venueId: barMembership.venue_id,
+      staffProfileId: actor.profile.id,
+      staffRole: "bar_staff",
+      staffUsername: barMembership.username,
+      staffName: actor.profile.full_name,
+      pickupPin: resObj.pickup_pin ?? null,
+    });
   }
 
   return NextResponse.json(data);

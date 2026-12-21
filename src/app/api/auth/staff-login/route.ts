@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { recordAuditLog } from "@/modules/audit/service";
 import {
   buildInternalStaffEmail,
   getStaffLandingPath,
@@ -87,7 +88,7 @@ export async function POST(request: NextRequest) {
 
   const { data: profile } = await admin
     .from("profiles")
-    .select("is_active")
+    .select("is_active, full_name")
     .eq("id", membership.profile_id)
     .maybeSingle();
 
@@ -106,6 +107,22 @@ export async function POST(request: NextRequest) {
   }
 
   const role = membership.role as StaffOperationalRole;
+  await recordAuditLog({
+    venueId: venue.id,
+    actorProfileId: membership.profile_id,
+    actorRole: role,
+    action: "staff_login",
+    entityType: "venue_memberships",
+    entityId: membership.id,
+    ipAddress: clientIp,
+    afterData: {
+      username: membership.username,
+      staff_name: profile.full_name ?? membership.username,
+      role,
+      login_at: new Date().toISOString(),
+    },
+  });
+
   return NextResponse.json({
     ok: true,
     role,

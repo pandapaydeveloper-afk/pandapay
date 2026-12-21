@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { PandaLogo } from "@/components/brand/PandaLogo";
 import {
+  HeroAdminStaffScreen,
   HeroAppScreensPhone,
-  PlatformScreensSection,
 } from "@/components/landing/AppScreensShowcase";
 import {
   InteractiveTiltCard,
@@ -15,56 +15,91 @@ import { DynamicNightBackdrop } from "@/components/client/DynamicNightBackdrop";
 const APP_URL = "https://pandapay-peach.vercel.app";
 const CONTACT_EMAIL = "contacto@paypanda.online";
 
-const FIXED_BENEFITS = [
-  {
-    audience: "Boliches y Eventos",
-    title: "25 días gratis de prueba",
-    description:
-      "Activá tu establecimiento o evento sin costo inicial y empezá a vender entradas y tragos con QR.",
-    glow: "rgba(249, 212, 58, 0.28)",
-  },
-  {
-    audience: "Boliches y Eventos",
-    title: "Mercado Pago Split o Centralizado",
-    description:
-      "Cobros transparentes, cupos Generales/VIP, preventas con % OFF y roles separados para puerta y barra.",
-    glow: "rgba(168, 85, 247, 0.28)",
-  },
-  {
-    audience: "Público",
-    title: "Entradas y barra sin hacer fila",
-    description:
-      "Comprá desde el celular y retirá tragos al instante mostrando tu QR junto al PIN de 3 dígitos.",
-    glow: "rgba(255, 107, 43, 0.28)",
-  },
-  {
-    audience: "Público",
-    title: "1 unidad = 1 QR individual",
-    description:
-      "Tus pases ordenados por boliche en Mis QRs, disponibles offline y listos para validar en 1 segundo.",
-    glow: "rgba(16, 185, 129, 0.22)",
-  },
-];
+type LandingView = "clients" | "venues";
 
-const STEPS = [
+const VIEW_CONTENT: Record<
+  LandingView,
   {
-    num: "01",
-    title: "Activás tu boliche en minutos",
-    body: "Cargás tu marca, eventos, tandas y carta de barra con 25 días gratis de prueba.",
+    badge: string;
+    titleStart: string;
+    titleHighlight: string;
+    titleEnd: string;
+    subtitle: string;
+    primaryLabel: string;
+    primaryHref: string;
+    secondaryLabel: string;
+    secondaryHref: string;
+    cards: Array<{ num: string; title: string; body: string; glow: string }>;
+  }
+> = {
+  clients: {
+    badge: "Para Público Nocturno • App Clientes",
+    titleStart: "Tu noche ",
+    titleHighlight: "sin filas",
+    titleEnd: " en puerta ni barra.",
+    subtitle:
+      "Descubrí boliches cercanos en mapa, comprá tus entradas y tragos con Mercado Pago y presentá cada QR individual con PIN de 3 dígitos.",
+    primaryLabel: "Ingresar a PandaPay",
+    primaryHref: APP_URL,
+    secondaryLabel: "¿Tenés un boliche? 25 días gratis",
+    secondaryHref: "#prueba-gratis",
+    cards: [
+      {
+        num: "01",
+        title: "Mapa y boliches cerca",
+        body: "Mirá locales abiertos, galería, redes sociales y precios reales antes de salir.",
+        glow: "rgba(255, 107, 43, 0.25)",
+      },
+      {
+        num: "02",
+        title: "1 unidad = 1 QR individual",
+        body: "Cada entrada y consumición trae su propio QR en Mis QRs (usable offline en PWA).",
+        glow: "rgba(168, 85, 247, 0.25)",
+      },
+      {
+        num: "03",
+        title: "Barra rápida con PIN",
+        body: "Validá con PIN de 3 dígitos y seguí tu pedido en vivo con Panda Bartender.",
+        glow: "rgba(249, 212, 58, 0.22)",
+      },
+    ],
   },
-  {
-    num: "02",
-    title: "El público compra vía Mercado Pago",
-    body: "Cada entrada y trago emite un QR individual y su PIN de 3 dígitos.",
+  venues: {
+    badge: "25 días de prueba gratis para boliches y eventos",
+    titleStart: "Digitalizá tu boliche ",
+    titleHighlight: "25 días gratis",
+    titleEnd: " sin costo inicial.",
+    subtitle:
+      "Vendé entradas Generales/VIP y consumiciones con Mercado Pago (Split 1:N o Centralizado), controlá Puerta y Barra por separado y auditá todo.",
+    primaryLabel: "Solicitar 25 días gratis",
+    primaryHref: `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent("Quiero los 25 días de prueba gratis para mi boliche/evento")}`,
+    secondaryLabel: "Abrir plataforma",
+    secondaryHref: APP_URL,
+    cards: [
+      {
+        num: "01",
+        title: "25 días gratis de prueba",
+        body: "Activación inmediata para boliches y productoras con eventos, tandas, preventas y pases FREE.",
+        glow: "rgba(249, 212, 58, 0.28)",
+      },
+      {
+        num: "02",
+        title: "Puerta y Barra separados",
+        body: "Escáner en pantalla completa con horarios de ingreso/egreso del staff y PIN antifraude.",
+        glow: "rgba(16, 185, 129, 0.24)",
+      },
+      {
+        num: "03",
+        title: "Auditoría clara y total",
+        body: "Trazabilidad por persona de cada QR consumido, entradas emitidas, ítems y turnos de staff.",
+        glow: "rgba(168, 85, 247, 0.28)",
+      },
+    ],
   },
-  {
-    num: "03",
-    title: "Validás en puerta y barra sin filas",
-    body: "Escaneo en pantalla completa con control estricto anti doble uso.",
-  },
-];
+};
 
 export function PandaPayLandingClient() {
+  const [view, setView] = useState<LandingView>("venues");
   const [copiedEmail, setCopiedEmail] = useState(false);
   const cursorGlowRef = useRef<HTMLDivElement | null>(null);
 
@@ -106,262 +141,201 @@ export function PandaPayLandingClient() {
     }
   }
 
+  const active = VIEW_CONTENT[view];
+
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-[#0B0A10] text-white">
+    <div className="relative flex min-h-screen flex-col justify-between overflow-x-clip bg-[#0B0A10] text-white">
       <DynamicNightBackdrop />
 
       {/* Spotlight ambiental interactivo */}
       <div
         ref={cursorGlowRef}
         aria-hidden="true"
-        className="pointer-events-none fixed top-0 left-0 z-0 hidden h-[520px] w-[520px] rounded-full opacity-55 transition-opacity duration-300 will-change-transform lg:block"
+        className="pointer-events-none fixed top-0 left-0 z-0 hidden h-[520px] w-[520px] rounded-full opacity-50 transition-opacity duration-300 will-change-transform lg:block"
         style={{
           background:
             "radial-gradient(circle, rgba(255,107,43,0.16) 0%, rgba(124,58,237,0.12) 42%, transparent 72%)",
         }}
       />
 
-      {/* Navbar flotante */}
-      <header className="sticky top-3 z-40 mx-auto max-w-6xl px-4">
-        <nav className="glass-card flex items-center justify-between gap-3 rounded-2xl px-4 py-2.5 sm:px-5">
-          <a
-            href="#inicio"
-            className="group flex items-center gap-2.5 transition-transform duration-200 hover:scale-[1.02]"
-          >
+      {/* Navbar compacto */}
+      <header className="sticky top-3 z-40 mx-auto w-full max-w-6xl px-4">
+        <nav className="glass-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-2.5 sm:px-5">
+          <div className="flex items-center gap-2.5">
             <PandaLogo variant="icon" priority />
             <span className="text-base font-extrabold tracking-tight">
               <span className="text-white">Panda</span>
               <span className="text-[#FF8A3D]">Pay</span>
             </span>
-          </a>
-
-          <div className="hidden items-center gap-1 md:flex">
-            {[
-              { label: "Pantallas", href: "#pantallas" },
-              { label: "Beneficios", href: "#beneficios" },
-              { label: "Cómo funciona", href: "#como-funciona" },
-              { label: "25 días gratis", href: "#contacto" },
-            ].map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
-                className="rounded-xl px-3.5 py-1.5 text-xs font-semibold text-zinc-300 transition-all duration-200 hover:bg-white/10 hover:text-white"
-              >
-                {item.label}
-              </a>
-            ))}
           </div>
 
-          <div className="flex items-center gap-2">
-            <a
-              href="#contacto"
-              className="hidden rounded-xl border border-[#F9D43A]/40 bg-[#F9D43A]/10 px-3.5 py-2 text-xs font-bold text-[#F9D43A] transition hover:bg-[#F9D43A]/20 sm:inline-flex"
+          {/* Interruptor claro entre Clientes y Boliches y Eventos */}
+          <div
+            role="tablist"
+            aria-label="Cambiar vista de plataforma"
+            className="inline-flex rounded-xl border border-white/15 bg-black/50 p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === "clients"}
+              onClick={() => setView("clients")}
+              className={`cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
+                view === "clients"
+                  ? "bg-gradient-to-r from-[#FF6B2B] to-[#7C3AED] text-white shadow"
+                  : "text-zinc-300 hover:text-white"
+              }`}
             >
-              25 días gratis
-            </a>
-            <MagneticLink
-              href={APP_URL}
-              className="btn-pandapay-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white shadow-[0_0_24px_rgba(255,107,43,0.4)] hover:brightness-110"
+              Clientes
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === "venues"}
+              onClick={() => setView("venues")}
+              className={`cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
+                view === "venues"
+                  ? "bg-gradient-to-r from-[#7C3AED] to-[#FF6B2B] text-white shadow"
+                  : "text-zinc-300 hover:text-white"
+              }`}
             >
-              <span>Abrir App</span>
-              <span aria-hidden="true">→</span>
-            </MagneticLink>
+              Boliches y Eventos
+            </button>
           </div>
+
+          <MagneticLink
+            href={APP_URL}
+            className="btn-pandapay-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white shadow-[0_0_24px_rgba(255,107,43,0.4)] hover:brightness-110"
+          >
+            <span>Abrir App</span>
+            <span aria-hidden="true">→</span>
+          </MagneticLink>
         </nav>
       </header>
 
-      <main className="relative z-10">
-        {/* SECCIÓN 1: HERO CORTO + PRUEBA 25 DÍAS GRATIS */}
-        <section
-          id="inicio"
-          className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 pt-10 pb-12 sm:pt-14 lg:grid-cols-12 lg:gap-12"
-        >
-          <div className="space-y-5 lg:col-span-7">
-            <div className="glass-pill inline-flex items-center gap-2.5 rounded-full border-[#F9D43A]/45 bg-[#F9D43A]/10 px-3.5 py-1.5 text-xs font-bold text-[#F9D43A]">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-[#F9D43A]" />
-              <span>25 días gratis de prueba para boliches y eventos</span>
+      <main className="relative z-10 mx-auto w-full max-w-6xl space-y-8 px-4 py-8">
+        {/* SECCIÓN 1 (FIJA Y CORTA): HERO + PANTALLA SEGÚN INTERRUPTOR */}
+        <section className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
+          <div className="space-y-4 lg:col-span-7">
+            <div className="inline-flex flex-wrap items-center gap-2">
+              <span className="glass-pill inline-flex items-center gap-2 rounded-full border-[#F9D43A]/45 bg-[#F9D43A]/10 px-3.5 py-1 text-xs font-bold text-[#F9D43A]">
+                <span className="h-2 w-2 rounded-full bg-[#F9D43A]" />
+                25 días de prueba gratis para boliches y eventos
+              </span>
+              <span className="glass-pill rounded-full px-3 py-1 text-[11px] font-semibold text-zinc-200">
+                {active.badge}
+              </span>
             </div>
 
-            <h1 className="text-4xl leading-[1.06] font-black tracking-tight text-white sm:text-5xl lg:text-6xl">
-              Tu noche{" "}
+            <h1 className="text-3xl leading-[1.08] font-black tracking-tight text-white sm:text-5xl">
+              {active.titleStart}
               <span className="bg-gradient-to-r from-[#FF6B2B] via-[#FF8A3D] to-[#F9D43A] bg-clip-text text-transparent">
-                sin filas.
-              </span>{" "}
-              <br />
-              Tu boliche{" "}
-              <span className="bg-gradient-to-r from-[#A855F7] to-[#FF6B2B] bg-clip-text text-transparent">
-                en tiempo real.
+                {active.titleHighlight}
               </span>
+              {active.titleEnd}
             </h1>
 
-            <p className="max-w-xl text-sm leading-relaxed text-zinc-300 sm:text-base">
-              Entradas, consumiciones en barra y QR individuales con Mercado
-              Pago. Probá PandaPay{" "}
-              <strong className="text-[#F9D43A]">25 días gratis</strong> en tu
-              boliche o evento.
+            <p className="max-w-xl text-sm leading-relaxed text-zinc-300">
+              {active.subtitle}
             </p>
 
-            <div className="flex flex-wrap items-center gap-3.5 pt-1">
+            <div className="flex flex-wrap items-center gap-3 pt-1">
               <MagneticLink
-                href="#contacto"
-                className="btn-pandapay-primary inline-flex items-center gap-2 rounded-2xl px-6 py-3.5 text-sm font-extrabold text-white shadow-[0_12px_35px_rgba(255,107,43,0.45)] hover:brightness-110"
+                href={active.primaryHref}
+                className="btn-pandapay-primary inline-flex items-center gap-2 rounded-2xl px-5 py-3 text-sm font-extrabold text-white shadow-[0_10px_30px_rgba(255,107,43,0.45)] hover:brightness-110"
               >
-                <span>Probar 25 días gratis</span>
+                <span>{active.primaryLabel}</span>
                 <span aria-hidden="true">→</span>
               </MagneticLink>
 
-              <MagneticLink
-                href={APP_URL}
-                strength={7}
-                className="glass-card inline-flex items-center gap-2 rounded-2xl px-6 py-3.5 text-sm font-bold text-white hover:border-[#A855F7]/50 hover:bg-white/10"
+              <button
+                type="button"
+                onClick={() =>
+                  setView(view === "clients" ? "venues" : "clients")
+                }
+                className="glass-card cursor-pointer rounded-2xl px-5 py-3 text-xs font-bold text-white transition hover:border-[#A855F7]/50 hover:bg-white/10 sm:text-sm"
               >
-                <span>Ingresar a la App</span>
-              </MagneticLink>
-            </div>
-
-            <div className="grid grid-cols-3 gap-3 pt-2 sm:max-w-lg">
-              {[
-                { val: "25 días", label: "Gratis boliches y eventos" },
-                { val: "1 = 1", label: "QR único por unidad" },
-                { val: "3 díg.", label: "PIN exprés en barra" },
-              ].map((stat) => (
-                <InteractiveTiltCard
-                  key={stat.label}
-                  maxTilt={10}
-                  className="rounded-2xl p-3"
-                >
-                  <p className="text-lg font-black text-[#FF8A3D] sm:text-xl">
-                    {stat.val}
-                  </p>
-                  <p className="text-[11px] leading-tight text-zinc-300">
-                    {stat.label}
-                  </p>
-                </InteractiveTiltCard>
-              ))}
+                {view === "clients"
+                  ? "Ver vista Boliches y Eventos"
+                  : "Ver vista Clientes"}
+              </button>
             </div>
           </div>
 
           <div className="lg:col-span-5">
-            <HeroAppScreensPhone />
+            {view === "clients" ? (
+              <HeroAppScreensPhone />
+            ) : (
+              <HeroAdminStaffScreen />
+            )}
           </div>
         </section>
 
-        {/* SECCIÓN 2: PANTALLAS REALES (CLIENTE VS ADMIN Y STAFF) */}
-        <PlatformScreensSection />
-
-        {/* SECCIÓN 3: BENEFICIOS FIJOS CORTOS */}
-        <section id="beneficios" className="mx-auto max-w-6xl px-4 py-12">
-          <div className="space-y-1.5">
-            <p className="text-xs font-bold tracking-widest text-[#FF8A3D] uppercase">
-              Todo en secciones claras
-            </p>
-            <h2 className="text-2xl font-black tracking-tight text-white sm:text-3xl">
-              Pensado para boliches, eventos y público
-            </h2>
-          </div>
-
-          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {FIXED_BENEFITS.map((card) => (
-              <InteractiveTiltCard
-                key={card.title}
-                glowColor={card.glow}
-                className="p-5"
-              >
-                <div className="flex h-full flex-col justify-between space-y-3">
-                  <div className="space-y-2">
-                    <span className="glass-pill inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-[#FF8A3D] uppercase">
-                      {card.audience}
-                    </span>
-                    <h3 className="text-base font-extrabold text-white">
-                      {card.title}
-                    </h3>
-                    <p className="text-xs leading-relaxed text-zinc-300">
-                      {card.description}
-                    </p>
-                  </div>
-                  <div className="h-0.5 w-10 rounded-full bg-gradient-to-r from-[#FF6B2B] to-[#A855F7] transition-all duration-300 group-hover:w-full" />
-                </div>
-              </InteractiveTiltCard>
-            ))}
-          </div>
-        </section>
-
-        {/* SECCIÓN 4: CÓMO FUNCIONA EN 3 PASOS */}
-        <section id="como-funciona" className="mx-auto max-w-6xl px-4 py-10">
-          <div className="space-y-1.5 text-center">
-            <p className="text-xs font-bold tracking-widest text-[#A855F7] uppercase">
-              Sin fricción
-            </p>
-            <h2 className="text-2xl font-black text-white sm:text-3xl">
-              Cómo funciona en 3 pasos
-            </h2>
-          </div>
-
-          <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
-            {STEPS.map((step) => (
-              <InteractiveTiltCard
-                key={step.num}
-                maxTilt={7}
-                glowColor="rgba(255, 107, 43, 0.25)"
-                className="h-full p-5"
-              >
-                <div className="space-y-2.5">
-                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#FF6B2B] to-[#7C3AED] font-mono text-xs font-black text-white">
-                    {step.num}
-                  </span>
-                  <h3 className="text-sm font-extrabold text-white sm:text-base">
-                    {step.title}
-                  </h3>
-                  <p className="text-xs leading-relaxed text-zinc-300">
-                    {step.body}
-                  </p>
-                </div>
-              </InteractiveTiltCard>
-            ))}
-          </div>
-        </section>
-
-        {/* SECCIÓN 5: CTA PRUEBA 25 DÍAS GRATIS */}
-        <section id="contacto" className="mx-auto max-w-5xl px-4 pt-6 pb-14">
-          <InteractiveTiltCard
-            maxTilt={5}
-            glowColor="rgba(249, 212, 58, 0.26)"
-            className="p-6 sm:p-8"
-          >
-            <div className="flex flex-col items-start justify-between gap-5 lg:flex-row lg:items-center">
-              <div className="max-w-xl space-y-2">
-                <span className="glass-pill inline-block rounded-full border-[#F9D43A]/45 bg-[#F9D43A]/10 px-3 py-1 text-[11px] font-bold text-[#F9D43A]">
-                  25 días gratis para boliches y eventos
+        {/* SECCIÓN 2 (FIJA Y CORTA): 3 PUNTOS CLAVE DE LA VISTA SELECCIONADA */}
+        <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {active.cards.map((card) => (
+            <InteractiveTiltCard
+              key={`${view}-${card.num}`}
+              maxTilt={7}
+              glowColor={card.glow}
+              className="p-5"
+            >
+              <div className="space-y-2">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#FF6B2B] to-[#7C3AED] font-mono text-xs font-black text-white">
+                  {card.num}
                 </span>
-                <h2 className="text-2xl font-black text-white sm:text-3xl">
-                  Activá PandaPay 25 días gratis hoy mismo
+                <h2 className="text-base font-extrabold text-white">
+                  {card.title}
                 </h2>
-                <p className="text-xs leading-relaxed text-zinc-300 sm:text-sm">
-                  Escribinos con el nombre de tu boliche o evento para habilitar
-                  tu entorno multi-tenant con entradas, barra y QR al instante.
+                <p className="text-xs leading-relaxed text-zinc-300">
+                  {card.body}
+                </p>
+              </div>
+            </InteractiveTiltCard>
+          ))}
+        </section>
+
+        {/* SECCIÓN 3 (FIJA Y CORTA): OFERTA 25 DÍAS GRATIS + CONTACTO */}
+        <section id="prueba-gratis">
+          <InteractiveTiltCard
+            maxTilt={4}
+            glowColor="rgba(249, 212, 58, 0.25)"
+            className="p-5 sm:p-6"
+          >
+            <div className="flex flex-col items-start justify-between gap-4 lg:flex-row lg:items-center">
+              <div className="space-y-1">
+                <p className="text-xs font-bold text-[#F9D43A] uppercase">
+                  Oferta lanzamiento • 25 días gratis
+                </p>
+                <h2 className="text-lg font-black text-white sm:text-xl">
+                  ¿Tenés un boliche o evento? Probalo 25 días gratis.
+                </h2>
+                <p className="text-xs text-zinc-300">
+                  Escribinos a{" "}
+                  <strong className="text-white">{CONTACT_EMAIL}</strong> para
+                  activar tu entorno hoy mismo.
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <MagneticLink
-                  href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent("Quiero probar PandaPay 25 días gratis en mi boliche/evento")}`}
-                  className="btn-pandapay-primary inline-flex items-center gap-2 rounded-2xl px-5 py-3 text-xs font-extrabold text-white shadow-[0_10px_28px_rgba(255,107,43,0.45)] hover:brightness-110 sm:text-sm"
+                  href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent("25 días de prueba gratis PandaPay")}`}
+                  className="btn-pandapay-primary inline-flex items-center rounded-xl px-4 py-2.5 text-xs font-extrabold text-white"
                 >
-                  <span>Solicitar prueba ({CONTACT_EMAIL})</span>
+                  Solicitar 25 días gratis
                 </MagneticLink>
 
                 <button
                   type="button"
                   onClick={copyContactEmail}
-                  className="glass-pill cursor-pointer rounded-2xl px-4 py-3 text-xs font-bold text-white transition hover:bg-white/15"
+                  className="glass-pill cursor-pointer rounded-xl px-4 py-2.5 text-xs font-bold text-white hover:bg-white/15"
                 >
                   {copiedEmail ? "¡Email copiado!" : "Copiar email"}
                 </button>
 
                 <MagneticLink
                   href={APP_URL}
-                  strength={7}
-                  className="rounded-2xl border border-white/20 bg-white/[0.06] px-5 py-3 text-xs font-bold text-white hover:bg-white/15 sm:text-sm"
+                  className="rounded-xl border border-white/20 bg-white/[0.06] px-4 py-2.5 text-xs font-bold text-white hover:bg-white/15"
                 >
                   Ir a la App →
                 </MagneticLink>
@@ -371,11 +345,11 @@ export function PandaPayLandingClient() {
         </section>
       </main>
 
-      <footer className="relative z-10 border-t border-white/10 py-5 text-center text-xs text-zinc-400">
+      <footer className="relative z-10 border-t border-white/10 py-4 text-center text-xs text-zinc-400">
         <p>
           <strong className="text-white">PandaPay</strong> •{" "}
-          <span className="text-[#FF8A3D]">paypanda.online</span> • 25 días
-          gratis para boliches y eventos
+          <span className="text-[#FF8A3D]">paypanda.online</span> • 25 días de
+          prueba gratis para boliches y eventos
         </p>
       </footer>
     </div>

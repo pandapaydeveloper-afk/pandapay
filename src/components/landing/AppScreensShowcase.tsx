@@ -247,6 +247,162 @@ export function HeroAppScreensPhone() {
   );
 }
 
+type VenueHeroTab = "admin" | "door" | "bar";
+
+/**
+ * Vista previa interactiva de Panel Administrador y Staff (Puerta/Barra) para la vista Boliches.
+ */
+export function HeroAdminStaffScreen() {
+  const [tab, setTab] = useState<VenueHeroTab>("admin");
+
+  return (
+    <InteractiveTiltCard
+      maxTilt={9}
+      glowColor="rgba(168, 85, 247, 0.34)"
+      className="p-4 sm:p-5"
+    >
+      <div className="space-y-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <div className="flex gap-1">
+              <span className="h-2.5 w-2.5 rounded-full bg-rose-400/80" />
+              <span className="h-2.5 w-2.5 rounded-full bg-amber-300/80" />
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/80" />
+            </div>
+            <span className="rounded-lg border border-white/10 bg-black/50 px-2.5 py-0.5 font-mono text-[10px] text-zinc-300">
+              {tab === "admin"
+                ? "/admin/finanzas"
+                : tab === "door"
+                  ? "/staff/door"
+                  : "/staff/bar"}
+            </span>
+          </div>
+          <span className="rounded-full border border-[#A855F7]/45 bg-[#7C3AED]/20 px-2.5 py-0.5 text-[10px] font-bold text-[#E9D5FF]">
+            Boliches & Staff
+          </span>
+        </div>
+
+        <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-black/50 p-1">
+          {(
+            [
+              { id: "admin", label: "Panel Admin" },
+              { id: "door", label: "Staff Puerta" },
+              { id: "bar", label: "Staff Barra" },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`cursor-pointer rounded-xl py-1.5 text-[11px] font-bold transition-all duration-200 ${
+                tab === item.id
+                  ? "bg-gradient-to-r from-[#7C3AED] to-[#FF6B2B] text-white shadow"
+                  : "text-zinc-400 hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="min-h-[268px] rounded-2xl border border-white/15 bg-[#0B0A10]/95 p-3.5 shadow-inner">
+          {tab === "admin" && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-white">
+                  Resumen del Boliche
+                </span>
+                <span className="rounded-full border border-[#F9D43A]/40 bg-[#F9D43A]/15 px-2 py-0.5 text-[10px] font-bold text-[#F9D43A]">
+                  25 días gratis
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-xl border border-white/10 bg-white/[0.04] p-2">
+                  <p className="text-[9px] text-zinc-400">Bruto</p>
+                  <p className="text-xs font-black text-white">$2.48M</p>
+                </div>
+                <div className="rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-2">
+                  <p className="text-[9px] text-emerald-200">Neto</p>
+                  <p className="text-xs font-black text-emerald-300">$2.31M</p>
+                </div>
+                <div className="rounded-xl border border-[#FF6B2B]/30 bg-[#FF6B2B]/10 p-2">
+                  <p className="text-[9px] text-[#FF8A3D]">Cobro</p>
+                  <p className="text-[11px] font-extrabold text-white">
+                    Split 1:N
+                  </p>
+                </div>
+              </div>
+              <div className="space-y-1.5 rounded-xl border border-white/10 bg-white/[0.03] p-2.5 text-[10px] text-zinc-300">
+                <p className="font-bold text-white">
+                  Auditoría en vivo + Dar Free
+                </p>
+                <p>
+                  Ingresos/salidas de staff, consumo por persona, eventos e
+                  ítems trazados en tiempo real.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {tab === "door" && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-white">
+                  Puerta — Solo Entradas
+                </span>
+                <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                  Pantalla completa
+                </span>
+              </div>
+              <div className="rounded-xl border border-emerald-400/35 bg-emerald-500/15 p-3">
+                <p className="text-xs font-extrabold text-emerald-200">
+                  ENTRADA VÁLIDA — INGRESO AUTORIZADO
+                </p>
+                <p className="mt-1 text-xs text-white">
+                  Sofía M. • Entrada VIP (1 de 2)
+                </p>
+              </div>
+              <p className="text-[11px] text-zinc-300">
+                Sin saltos de zoom al enfocar, anti doble uso y registro de
+                horario de ingreso/egreso del personal.
+              </p>
+            </div>
+          )}
+
+          {tab === "bar" && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-white">
+                  Barra — Liberación Doble
+                </span>
+                <span className="rounded-lg border border-[#F9D43A]/45 bg-[#F9D43A]/15 px-2 py-0.5 font-mono text-xs font-black text-[#F9D43A]">
+                  PIN 482
+                </span>
+              </div>
+              <div className="rounded-xl border border-white/15 bg-white/[0.04] p-3">
+                <p className="text-xs font-bold text-white">
+                  Lucas R. • 2x Fernet Branca
+                </p>
+                <p className="mt-1 text-[10px] text-zinc-300">
+                  Confirmá al entregar o cancelá sin anular el QR del cliente.
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-center text-[11px] font-bold">
+                <span className="rounded-xl bg-gradient-to-r from-[#FF6B2B] to-[#7C3AED] py-2 text-white">
+                  Confirmar entrega
+                </span>
+                <span className="rounded-xl border border-white/15 bg-white/5 py-2 text-zinc-300">
+                  Cancelar entrega
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </InteractiveTiltCard>
+  );
+}
+
 /**
  * Sección dedicada que separa claramente las pantallas del Lado Cliente
  * y las pantallas de Administrador y Staff (Puerta + Barra).

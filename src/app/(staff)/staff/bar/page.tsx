@@ -56,7 +56,7 @@ export default async function StaffBarPage() {
               tone={scheduleSyncBlocked ? "danger" : "success"}
             />
           )}
-          <SignOutButton redirectTo="/staff/login" />
+          <SignOutButton redirectTo="/staff/login" confirmStaffLogout />
         </div>
       </GlassCard>
 

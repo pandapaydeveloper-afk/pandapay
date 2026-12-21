@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { hashQrToken, parseQrRawToken } from "@/lib/security/qr-token";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { recordQrConsumptionAudit } from "@/modules/audit/service";
 import { getAuthenticatedActor } from "@/modules/auth/server";
 
 export async function POST(request: NextRequest) {
@@ -64,6 +65,27 @@ export async function POST(request: NextRequest) {
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  const resObj = data as {
+    approved?: boolean;
+    stage?: string;
+    qr_pass_id?: string;
+  } | null;
+
+  if (
+    resObj?.approved &&
+    resObj.stage === "used" &&
+    resObj.qr_pass_id
+  ) {
+    await recordQrConsumptionAudit({
+      qrPassId: resObj.qr_pass_id,
+      venueId: staffMembership.venue_id,
+      staffProfileId: actor.profile.id,
+      staffRole: staffMembership.role,
+      staffUsername: staffMembership.username,
+      staffName: actor.profile.full_name,
+    });
   }
 
   return NextResponse.json(data);
