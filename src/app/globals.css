@@ -117,10 +117,30 @@ body {
   animation: tokenPulseWave 750ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes landingMarquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-landing-marquee {
+  display: flex;
+  width: max-content;
+  animation: landingMarquee 26s linear infinite;
+}
+
+.landing-marquee-wrap:hover .animate-landing-marquee {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-night-orb-a,
   .animate-night-orb-b,
-  .animate-night-orb-c {
+  .animate-night-orb-c,
+  .animate-landing-marquee {
     animation: none;
   }
 }

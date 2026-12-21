@@ -60,4 +60,24 @@ describe("Pantalla principal exclusiva para clientes", () => {
     expect(afterBackStart).toContain(">Panda<");
     expect(afterBackStart).toContain("text-[#FF8A3D]");
   });
+
+  it("sirve la landing comercial de paypanda.online sin alterar pandapay-peach.vercel.app", () => {
+    const middlewareSource = readFileSync(
+      path.resolve(process.cwd(), "src/middleware.ts"),
+      "utf8",
+    );
+    expect(middlewareSource).toContain("paypanda.online");
+    expect(middlewareSource).toContain("www.paypanda.online");
+    expect(middlewareSource).toContain('"/landing"');
+
+    const landingSource = readFileSync(
+      path.resolve(
+        process.cwd(),
+        "src/components/landing/PandaPayLandingClient.tsx",
+      ),
+      "utf8",
+    );
+    expect(landingSource).toContain("https://pandapay-peach.vercel.app");
+    expect(landingSource).toContain("contacto@paypanda.online");
+  });
 });
