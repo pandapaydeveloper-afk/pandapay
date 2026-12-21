@@ -1,8 +1,11 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { PandaLogo } from "@/components/brand/PandaLogo";
+import {
+  HeroAppScreensPhone,
+  PlatformScreensSection,
+} from "@/components/landing/AppScreensShowcase";
 import {
   InteractiveTiltCard,
   MagneticLink,
@@ -24,52 +27,6 @@ const MARQUEE_ITEMS = [
 ];
 
 type AudienceMode = "venues" | "clients";
-type PreviewPassTab = "vip" | "bar" | "validated";
-
-const PREVIEW_PASSES: Record<
-  PreviewPassTab,
-  {
-    badge: string;
-    badgeTone: string;
-    title: string;
-    subtitle: string;
-    pin: string;
-    meta: string;
-    statusLabel: string;
-    accentGlow: string;
-  }
-> = {
-  vip: {
-    badge: "ENTRADA VIP",
-    badgeTone: "bg-[#A855F7]/20 text-[#E9D5FF] border-[#A855F7]/45",
-    title: "Noche Electrónica • Sector VIP",
-    subtitle: "Desbloqueo inteligente 30 min antes de puertas",
-    pin: "VIP-01",
-    meta: "Sáb 23:55 • Puerta Norte • Uso único",
-    statusLabel: "QR listo para escanear",
-    accentGlow: "rgba(168, 85, 247, 0.34)",
-  },
-  bar: {
-    badge: "BARRA SIN FILA",
-    badgeTone: "bg-[#FF6B2B]/20 text-[#FFD6C4] border-[#FF6B2B]/45",
-    title: "2x Fernet Branca Grande",
-    subtitle: "Mostrá tu PIN al bartender y retirá al instante",
-    pin: "PIN 482",
-    meta: "Barra Central • Liberación doble segura",
-    statusLabel: "Preparando en barra",
-    accentGlow: "rgba(255, 107, 43, 0.34)",
-  },
-  validated: {
-    badge: "VALIDADO EN 0.4s",
-    badgeTone: "bg-emerald-500/20 text-emerald-200 border-emerald-400/45",
-    title: "Pase Consumido & Auditado",
-    subtitle: "Registro instantáneo en caja y auditoría del boliche",
-    pin: "OK ✓",
-    meta: "Validado por Staff • Sin doble uso",
-    statusLabel: "Entrega confirmada",
-    accentGlow: "rgba(16, 185, 129, 0.28)",
-  },
-};
 
 const BENEFITS_BY_AUDIENCE: Record<
   AudienceMode,
@@ -209,7 +166,6 @@ const FAQS = [
 
 export function PandaPayLandingClient() {
   const [audience, setAudience] = useState<AudienceMode>("venues");
-  const [activePass, setActivePass] = useState<PreviewPassTab>("vip");
   const [activeStep, setActiveStep] = useState(0);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [copiedEmail, setCopiedEmail] = useState(false);
@@ -253,8 +209,6 @@ export function PandaPayLandingClient() {
       setCopiedEmail(false);
     }
   }
-
-  const currentPass = PREVIEW_PASSES[activePass];
 
   return (
     <div className="relative min-h-screen overflow-x-clip bg-[#0B0A10] text-white">
@@ -302,6 +256,7 @@ export function PandaPayLandingClient() {
 
           <div className="hidden items-center gap-1 md:flex">
             {[
+              { label: "Pantallas", href: "#pantallas" },
               { label: "Beneficios", href: "#beneficios" },
               { label: "Cómo funciona", href: "#como-funciona" },
               { label: "Preguntas", href: "#faq" },
@@ -406,109 +361,9 @@ export function PandaPayLandingClient() {
             </div>
           </div>
 
-          {/* Showcase interactivo 3D al hover */}
+          {/* Pantallas reales de la app cliente interactivas */}
           <div className="lg:col-span-5">
-            <InteractiveTiltCard
-              maxTilt={9}
-              glowColor={currentPass.accentGlow}
-              className="p-5 sm:p-6"
-            >
-              <div className="space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-2xl border border-white/15 bg-black/40 p-1">
-                      <Image
-                        src="/brand/ficha-panda.png"
-                        alt="Ficha PandaPay"
-                        fill
-                        sizes="44px"
-                        className="object-contain transition-transform duration-500 group-hover:rotate-12 group-hover:scale-110"
-                      />
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-white">
-                        Simulador en vivo
-                      </p>
-                      <p className="text-[11px] text-zinc-400">
-                        Pasá el mouse y tocá cada modo
-                      </p>
-                    </div>
-                  </div>
-                  <span
-                    className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-wide ${currentPass.badgeTone}`}
-                  >
-                    {currentPass.badge}
-                  </span>
-                </div>
-
-                {/* Selector interactivo */}
-                <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-black/45 p-1">
-                  {(
-                    [
-                      { id: "vip", label: "Entrada VIP" },
-                      { id: "bar", label: "Barra PIN" },
-                      { id: "validated", label: "Validado" },
-                    ] as const
-                  ).map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setActivePass(t.id)}
-                      className={`cursor-pointer rounded-xl py-2 text-[11px] font-bold transition-all duration-200 ${
-                        activePass === t.id
-                          ? "bg-gradient-to-r from-[#FF6B2B] to-[#7C3AED] text-white shadow-md"
-                          : "text-zinc-400 hover:bg-white/5 hover:text-white"
-                      }`}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Tarjeta interna interactiva */}
-                <div className="rounded-2xl border border-white/12 bg-black/40 p-4 transition-all duration-300 group-hover:border-white/25">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="space-y-1">
-                      <h2 className="text-base font-extrabold text-white">
-                        {currentPass.title}
-                      </h2>
-                      <p className="text-xs text-zinc-300">
-                        {currentPass.subtitle}
-                      </p>
-                    </div>
-                    <div className="shrink-0 rounded-xl border border-[#F9D43A]/40 bg-[#F9D43A]/15 px-3 py-1.5 text-center">
-                      <p className="font-mono text-xs font-black text-[#F9D43A]">
-                        {currentPass.pin}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Visualización QR estilizada que reacciona al hover */}
-                  <div className="mt-4 flex items-center gap-4 rounded-2xl border border-white/10 bg-[#0B0A10]/90 p-3">
-                    <div className="grid h-16 w-16 shrink-0 grid-cols-4 gap-1 rounded-xl bg-white p-2 transition-transform duration-300 group-hover:scale-105">
-                      {[
-                        1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1,
-                      ].map((filled, idx) => (
-                        <span
-                          key={idx}
-                          className={`rounded-[2px] ${
-                            filled ? "bg-[#0B0A10]" : "bg-zinc-200"
-                          }`}
-                        />
-                      ))}
-                    </div>
-                    <div className="min-w-0 space-y-1">
-                      <p className="text-xs font-bold text-white">
-                        {currentPass.statusLabel}
-                      </p>
-                      <p className="text-[11px] text-zinc-400">
-                        {currentPass.meta}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </InteractiveTiltCard>
+            <HeroAppScreensPhone />
           </div>
         </section>
 
@@ -529,6 +384,9 @@ export function PandaPayLandingClient() {
             ))}
           </div>
         </section>
+
+        {/* PANTALLAS SEPARADAS: CLIENTE VS ADMINISTRADOR Y STAFF */}
+        <PlatformScreensSection />
 
         {/* BENEFICIOS REACTIVOS B2B / B2C */}
         <section id="beneficios" className="mx-auto max-w-6xl px-4 py-16">

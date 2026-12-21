@@ -79,5 +79,18 @@ describe("Pantalla principal exclusiva para clientes", () => {
     );
     expect(landingSource).toContain("https://pandapay-peach.vercel.app");
     expect(landingSource).toContain("contacto@paypanda.online");
+    expect(landingSource).not.toContain("Simulador en vivo");
+
+    const screensSource = readFileSync(
+      path.resolve(
+        process.cwd(),
+        "src/components/landing/AppScreensShowcase.tsx",
+      ),
+      "utf8",
+    );
+    expect(screensSource).toContain("Lado del Cliente");
+    expect(screensSource).toContain("Panel Administrador & App de Staff");
+    expect(screensSource).toContain("STAFF PUERTA");
+    expect(screensSource).toContain("STAFF BARRA");
   });
 });
