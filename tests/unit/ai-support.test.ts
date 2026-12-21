@@ -1,10 +1,13 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildPandaFallbackReply } from "@/modules/support/contracts";
+import {
+  buildPandaFallbackReply,
+  SUPPORT_CHAT_TTL_MS,
+} from "@/modules/support/contracts";
 
 describe("Asistente PANDA para clientes y administradores", () => {
-  it("llama por nombre al cliente, no repite saludo cuando alreadyGreeted es true y no dice IA", () => {
+  it("llama por nombre al cliente, mantiene continuidad conversacional y no repite saludo", () => {
     const firstReply = buildPandaFallbackReply({
       audience: "client",
       userMessage: "¿Por qué no veo mi QR?",
@@ -23,9 +26,15 @@ describe("Asistente PANDA para clientes y administradores", () => {
     expect(firstReply).toContain("PANDA");
     expect(firstReply).toContain("2 QR(s) activos");
 
-    const followUp = buildPandaFallbackReply({
+    const followUpOnSameTopic = buildPandaFallbackReply({
       audience: "client",
-      userMessage: "¿Cómo uso el PIN?",
+      userMessage: "y si sigue igual?",
+      messages: [
+        { role: "assistant", content: "¡Hola Lucas! Soy PANDA..." },
+        { role: "user", content: "¿Por qué no veo mi QR?" },
+        { role: "assistant", content: firstReply },
+        { role: "user", content: "y si sigue igual?" },
+      ],
       alreadyGreeted: true,
       clientCtx: {
         firstName: "Lucas",
@@ -37,10 +46,24 @@ describe("Asistente PANDA para clientes y administradores", () => {
       },
     });
 
-    expect(followUp).not.toContain("¡Hola");
-    expect(followUp).not.toContain("Soy");
-    expect(followUp).toContain("Lucas,");
-    expect(followUp).toContain("PIN de 3 dígitos");
+    expect(followUpOnSameTopic).not.toContain("¡Hola");
+    expect(followUpOnSameTopic).toContain("Lucas,");
+    expect(followUpOnSameTopic).toContain("30 minutos antes");
+  });
+
+  it("depura conversaciones tras 10 minutos de inactividad y usa avatar telemarketer", () => {
+    expect(SUPPORT_CHAT_TTL_MS).toBe(10 * 60 * 1000);
+
+    const chatSource = readFileSync(
+      path.resolve(process.cwd(), "src/components/support/SupportAiChat.tsx"),
+      "utf8",
+    );
+    expect(chatSource).toContain("SUPPORT_CHAT_TTL_MS");
+    expect(chatSource).toContain("purgeConversation");
+    expect(chatSource).not.toContain("con IA");
+    expect(chatSource).toContain("personName");
+    expect(chatSource).toContain("/brand/panda-soporte.png");
+    expect(chatSource).toContain("renderRichAssistantText");
   });
 
   it("llama por nombre al dueño/admin, responde directo sin repetir saludo ni mencionar IA", () => {

@@ -1,8 +1,15 @@
 "use client";
 
 import Image from "next/image";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { SUPPORT_CHAT_TTL_MS } from "@/modules/support/contracts";
 
 /**
  * Formatea negritas (**texto**) y código (`texto`) en mensajes de PANDA sin HTML crudo.
@@ -72,6 +79,15 @@ interface SupportAiChatProps {
   compact?: boolean;
 }
 
+interface StoredConversation {
+  messages: SupportUiMessage[];
+  lastActivityAt: number;
+}
+
+function getStorageKey(audience: "client" | "admin"): string {
+  return `pandapay_panda_chat_${audience}_v1`;
+}
+
 export function SupportAiChat({
   audience,
   personName,
@@ -86,10 +102,91 @@ export function SupportAiChat({
   const [messages, setMessages] = useState<SupportUiMessage[]>([
     { role: "assistant", content: initialGreeting },
   ]);
+  const [lastActivityAt, setLastActivityAt] = useState<number>(() =>
+    Date.now(),
+  );
+  const [hydrated, setHydrated] = useState(false);
+  const [purgedNotice, setPurgedNotice] = useState(false);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  const purgeConversation = useCallback(
+    (showNotice: boolean) => {
+      try {
+        window.localStorage.removeItem(getStorageKey(audience));
+      } catch {
+        // Silencioso si localStorage no está disponible
+      }
+      setMessages([{ role: "assistant", content: initialGreeting }]);
+      setLastActivityAt(Date.now());
+      setErrorMsg(null);
+      setPurgedNotice(showNotice);
+    },
+    [audience, initialGreeting],
+  );
+
+  // Hidrata conversación previa si no venció el TTL de 10 minutos
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(getStorageKey(audience));
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<StoredConversation>;
+        const expired =
+          typeof parsed.lastActivityAt !== "number" ||
+          Date.now() - parsed.lastActivityAt >= SUPPORT_CHAT_TTL_MS;
+
+        if (expired) {
+          window.localStorage.removeItem(getStorageKey(audience));
+        } else if (
+          Array.isArray(parsed.messages) &&
+          parsed.messages.length > 0
+        ) {
+          setMessages(parsed.messages);
+          setLastActivityAt(parsed.lastActivityAt!);
+        }
+      }
+    } catch {
+      // Ignora almacenamiento corrupto
+    } finally {
+      setHydrated(true);
+    }
+  }, [audience]);
+
+  // Persiste conversación y marca última actividad
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      const payload: StoredConversation = {
+        messages,
+        lastActivityAt,
+      };
+      window.localStorage.setItem(
+        getStorageKey(audience),
+        JSON.stringify(payload),
+      );
+    } catch {
+      // Silencioso si excede cuota
+    }
+  }, [audience, hydrated, lastActivityAt, messages]);
+
+  // Depura automáticamente si pasan 10 minutos sin actividad ni respuesta
+  useEffect(() => {
+    const checkExpiry = () => {
+      const hasUserTurns = messages.some((m) => m.role === "user");
+      if (hasUserTurns && Date.now() - lastActivityAt >= SUPPORT_CHAT_TTL_MS) {
+        purgeConversation(true);
+      }
+    };
+
+    const timer = window.setInterval(checkExpiry, 15000);
+    window.addEventListener("focus", checkExpiry);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", checkExpiry);
+    };
+  }, [lastActivityAt, messages, purgeConversation]);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -102,11 +199,14 @@ export function SupportAiChat({
     if (!clean || sending) return;
 
     setErrorMsg(null);
+    setPurgedNotice(false);
+    const now = Date.now();
     const nextHistory: SupportUiMessage[] = [
       ...messages,
       { role: "user", content: clean },
     ];
     setMessages(nextHistory);
+    setLastActivityAt(now);
     setInput("");
     setSending(true);
 
@@ -128,6 +228,7 @@ export function SupportAiChat({
         ...prev,
         { role: "assistant", content: data.reply! },
       ]);
+      setLastActivityAt(Date.now());
     } catch {
       setErrorMsg("Sin conexión para consultar a PANDA.");
     } finally {
@@ -215,6 +316,12 @@ export function SupportAiChat({
         )}
       </div>
 
+      {purgedNotice && (
+        <p className="text-[11px] text-amber-200/90">
+          La conversación anterior se depuró automáticamente tras 10 minutos sin actividad.
+        </p>
+      )}
+
       {errorMsg && (
         <p role="alert" className="text-xs text-rose-300">
           {errorMsg}
@@ -253,9 +360,7 @@ export function SupportAiChat({
         </a>
         <button
           type="button"
-          onClick={() =>
-            setMessages([{ role: "assistant", content: initialGreeting }])
-          }
+          onClick={() => purgeConversation(false)}
           className="cursor-pointer hover:text-white"
         >
           Reiniciar chat

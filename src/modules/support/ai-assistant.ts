@@ -247,6 +247,7 @@ export async function askPandaSupportAssistant(params: {
       reply: buildPandaFallbackReply({
         audience: params.audience,
         userMessage: lastUserMessage,
+        messages: cleanMessages,
         alreadyGreeted,
         clientCtx,
         adminCtx,
@@ -255,69 +256,77 @@ export async function askPandaSupportAssistant(params: {
     };
   }
 
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 14000);
+  const candidateModels = ["gemini-2.5-flash", "gemini-2.0-flash"];
 
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [
-              {
-                text: buildSystemInstruction({
-                  audience: params.audience,
-                  alreadyGreeted,
-                  clientCtx,
-                  adminCtx,
-                }),
-              },
-            ],
-          },
-          contents: llmMessages.map((msg) => ({
-            role: msg.role === "assistant" ? "model" : "user",
-            parts: [{ text: msg.content }],
-          })),
-          generationConfig: {
-            temperature: 0.4,
-            maxOutputTokens: 600,
-          },
-        }),
-      },
-    );
-    clearTimeout(timeout);
+  for (const model of candidateModels) {
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 14000);
 
-    if (response.ok) {
-      const data = (await response.json()) as {
-        candidates?: Array<{
-          content?: { parts?: Array<{ text?: string }> };
-        }>;
-      };
-      const rawAiText = data.candidates?.[0]?.content?.parts
-        ?.map((p) => p.text ?? "")
-        .join("")
-        .trim();
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [
+                {
+                  text: buildSystemInstruction({
+                    audience: params.audience,
+                    alreadyGreeted,
+                    clientCtx,
+                    adminCtx,
+                  }),
+                },
+              ],
+            },
+            contents: llmMessages.map((msg) => ({
+              role: msg.role === "assistant" ? "model" : "user",
+              parts: [{ text: msg.content }],
+            })),
+            generationConfig: {
+              temperature: 0.45,
+              maxOutputTokens: 600,
+            },
+          }),
+        },
+      );
+      clearTimeout(timeout);
 
-      const aiText = alreadyGreeted && rawAiText
-        ? stripRepeatedGreeting(rawAiText) || rawAiText
-        : rawAiText;
+      if (response.ok) {
+        const data = (await response.json()) as {
+          candidates?: Array<{
+            content?: { parts?: Array<{ text?: string }> };
+          }>;
+        };
+        const rawAiText = data.candidates?.[0]?.content?.parts
+          ?.map((p) => p.text ?? "")
+          .join("")
+          .trim();
 
-      if (aiText) {
-        return { reply: aiText, poweredBy: "gemini" };
+        const aiText =
+          alreadyGreeted && rawAiText
+            ? stripRepeatedGreeting(rawAiText) || rawAiText
+            : rawAiText;
+
+        if (aiText) {
+          return { reply: aiText, poweredBy: "gemini" };
+        }
+      } else {
+        console.error(`[PANDA:${model}] HTTP ${response.status}`);
       }
+    } catch {
+      // Continúa al modelo alternativo o fallback conversacional
     }
-  } catch {
-    // Fallback resiliente si la red o Gemini fallan
   }
 
   return {
     reply: buildPandaFallbackReply({
       audience: params.audience,
       userMessage: lastUserMessage,
+      messages: cleanMessages,
       alreadyGreeted,
       clientCtx,
       adminCtx,
