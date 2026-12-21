@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PandaLogo } from "@/components/brand/PandaLogo";
+import { SupportAiChat } from "@/components/support/SupportAiChat";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { validateClientIdentityProfile } from "@/modules/auth/contracts";
 
@@ -11,7 +12,7 @@ export const PANDAPAY_SUPPORT_EMAIL = "contacto@paypanda.online";
 export const ACCOUNT_DRAWER_MENU_ORDER = [
   "Datos personales",
   "Quiénes somos",
-  "Soporte técnico (Próximamente)",
+  "Soporte técnico (PANDA)",
   "Contacto por email",
   "Cerrar sesión",
 ] as const;
@@ -24,7 +25,7 @@ export interface AccountDrawerUser {
   phone: string | null;
 }
 
-type DrawerSection = "menu" | "profile" | "about";
+type DrawerSection = "menu" | "profile" | "about" | "support";
 
 export function AccountDrawer({ user }: { user: AccountDrawerUser }) {
   const router = useRouter();
@@ -215,21 +216,22 @@ export function AccountDrawer({ user }: { user: AccountDrawerUser }) {
                   <span className="text-xs font-bold text-[#C4B5FD]">›</span>
                 </button>
 
-                {/* 3. Soporte técnico (Próximamente) */}
-                <div
-                  aria-disabled="true"
-                  className="flex w-full cursor-not-allowed items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3.5 opacity-65 select-none"
+                {/* 3. Soporte técnico (PANDA) */}
+                <button
+                  type="button"
+                  onClick={() => setSection("support")}
+                  className="glass-card flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-left transition hover:border-[#FF6B2B]/50 hover:bg-white/[0.09]"
                 >
                   <div>
-                    <p className="text-sm font-bold text-zinc-200">
-                      Soporte técnico
+                    <p className="text-sm font-bold text-white">
+                      Soporte técnico (PANDA)
                     </p>
                     <p className="text-[11px] text-zinc-400">
-                      Asistencia técnica directa desde la app
+                      Chateá con PANDA sobre tus QRs y compras
                     </p>
                   </div>
-                  <StatusBadge label="Próximamente" tone="violet" />
-                </div>
+                  <StatusBadge label="IA" tone="orange" />
+                </button>
 
                 {/* 4. Contacto por email */}
                 <a
@@ -414,6 +416,21 @@ export function AccountDrawer({ user }: { user: AccountDrawerUser }) {
                     y barra.
                   </p>
                 </div>
+              </div>
+            )}
+
+            {/* Subvista 3: Soporte técnico con PANDA IA */}
+            {section === "support" && (
+              <div className="space-y-3">
+                <button
+                  type="button"
+                  onClick={() => setSection("menu")}
+                  className="glass-pill cursor-pointer rounded-xl px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-white/10"
+                >
+                  ← Volver a Mi cuenta
+                </button>
+
+                <SupportAiChat audience="client" compact />
               </div>
             )}
           </div>

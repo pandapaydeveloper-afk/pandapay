@@ -9,7 +9,7 @@ describe("Panel Lateral Mi Cuenta", () => {
     expect(ACCOUNT_DRAWER_MENU_ORDER).toEqual([
       "Datos personales",
       "Quiénes somos",
-      "Soporte técnico (Próximamente)",
+      "Soporte técnico (PANDA)",
       "Contacto por email",
       "Cerrar sesión",
     ]);

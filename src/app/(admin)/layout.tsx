@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SignOutButton } from "@/components/auth/SignOutButton";
+import { AdminSupportFloatingButton } from "@/components/admin/AdminSupportFloatingButton";
 import { PandaLogo } from "@/components/brand/PandaLogo";
 import {
   SuperadminVenueSwitcher,
@@ -96,6 +97,7 @@ export default async function AdminLayout({
         </div>
       </header>
       {children}
+      <AdminSupportFloatingButton />
     </div>
   );
 }
